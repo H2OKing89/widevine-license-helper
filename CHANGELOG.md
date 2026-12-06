@@ -10,4 +10,5 @@
 - Map provider HTTP 401 to `helper_configuration_error`, 403 to `provider_rejected`, and 408/429 to `provider_unavailable`; reject API keys containing control or non-ASCII characters as a configuration error.
 - Treat EOF while a license response is pending as a clean bridge cancellation (exit 0, no output), matching the shared contract.
 - Run Go formatting, race-enabled tests and vet in CI.
-- Tested only with synthetic fixtures and an in-memory provider transport. Provider behavior and audible-rs interoperability are unverified, and no release has been made.
+- Tested only with synthetic fixtures and an in-memory provider transport. Provider behavior and live audible-rs interoperability are unverified, and no release has been made.
+- Document a synthetic cross-process test run against the audible-rs `feat/widevine-helper` branch (19 tests passed in a private harness that is not part of either repository) and remove the stale note that the audible-rs parser keeps only inner PSSH data. Live interoperability remains unverified.

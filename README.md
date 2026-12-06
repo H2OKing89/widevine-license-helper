@@ -4,7 +4,7 @@ A small standalone program that obtains Widevine content keys from an external l
 
 The first and only provider so far is Decrypt Labs. The protocol and project name are provider-neutral.
 
-> **Status: early, unverified.** The helper implements the audible-rs maintainer's *review-draft* protocol. It has been tested only with synthetic data and a fake in-memory provider. Real provider behavior and interoperability with audible-rs have **not** been verified, and the protocol may still change. There is no release yet.
+> **Status: early, unverified.** The helper implements the audible-rs maintainer's *review-draft* protocol. It has been tested only with synthetic data and a fake in-memory provider. That includes synthetic cross-process tests against an audible-rs feature branch, run in a private harness that is not part of either repository (see the [design notes](docs/design.md)). Real provider behavior and live interoperability with audible-rs have **not** been verified, and the protocol may still change. There is no release yet.
 
 ## How it fits together
 
@@ -112,7 +112,7 @@ Each provider call has a 20-second timeout and is never retried. The helper does
 ## Known limitations
 
 - The Decrypt Labs adapter is based on an unofficial API reference. The PSSH encoding it sends, the cached-key formats, error behavior and actual entitlement are all unverified. See [the adapter notes](internal/decryptlabs/README.md).
-- audible-rs's current manifest parser keeps only the inner initialization data, not the complete PSSH box this helper requires. A bridge change and a real end-to-end test are still needed.
+- The audible-rs `feat/widevine-helper` branch (tested at commit `ebc18c5`) preserves the complete PSSH box when the manifest supplies one, and refuses manifests with only raw initialization data. It has been tested with this helper only synthetically. The production helper, the real provider, Audible, media decryption and audible-rs's `.wvkey` key cache have not been verified together, so a real end-to-end test is still needed.
 - There is no local CDM fallback and no automatic retry.
 
 ## Development
