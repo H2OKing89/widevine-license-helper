@@ -2,6 +2,7 @@
 /target/
 /build/
 /dist/
+/widevine-license-helper
 __pycache__/
 *.py[cod]
 .pytest_cache/

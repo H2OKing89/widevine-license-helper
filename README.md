@@ -1,39 +1,144 @@
 # Widevine License Helper
 
-This repository contains a standalone Go helper implementing the review-draft JSON Lines protocol for an external Widevine licensing provider. It composes the reviewed Decrypt Labs adapter and bounded transport. It has been tested only with generated synthetic fixtures and an in-memory provider transport. **Actual provider behavior and audible-rs bridge interoperability have not been verified**; the protocol and integration remain subject to review.
+A small standalone program that obtains Widevine content keys from an external licensing provider on behalf of [audible-rs](https://github.com/mkb79/audible-rs). audible-rs starts the helper and exchanges JSON Lines messages with it over stdin/stdout. The helper talks to the provider; audible-rs keeps everything to do with Audible.
 
-Linux is the currently supported runtime. The process handles one session. On Linux it responds locally to `check`, advertising `cache`, and exits successfully if setup closes stdin. On unsupported platforms a valid check returns a terminal `helper_configuration_error` without reading configuration or contacting a provider. On `widevine_start`, it validates the complete Widevine PSSH box and loads its own provider configuration. A cached result ends the session; a challenge keeps the same provider session in memory until `license_response` produces keys. There is no local CDM fallback or retry. audible-rs remains responsible for authentication, the Audible license request, selected-track KID verification, media and decryption. A missing KID in cached keys is a bridge-level mismatch; this helper cannot force a fresh provider challenge.
+The first and only provider so far is Decrypt Labs. The protocol and project name are provider-neutral.
+
+> **Status: early, unverified.** The helper implements the audible-rs maintainer's *review-draft* protocol. It has been tested only with synthetic data and a fake in-memory provider. Real provider behavior and interoperability with audible-rs have **not** been verified, and the protocol may still change. There is no release yet.
+
+## How it fits together
+
+| audible-rs (the bridge) | This helper |
+| --- | --- |
+| Audible login and authentication | Provider credentials and configuration |
+| The authenticated Audible license request | Provider session state, kept in memory |
+| Choosing the track and checking its key ID (KID) | Turning a PSSH box into cached keys or a challenge |
+| Downloading media and decrypting it | Turning Audible's license response into keys |
+
+The helper never sees Audible credentials, and audible-rs never sees provider credentials. audible-rs's existing local `.wvd` device workflow is unaffected; this helper is an optional alternative.
+
+## Requirements
+
+- **Linux.** On other platforms the helper builds, but it answers a valid `check` with `helper_configuration_error` because safe configuration loading is only implemented for Linux.
+- **Go 1.26 or later** to build (use the latest patch release).
+- A Decrypt Labs API key and the provider settings described below.
+
+## Build
+
+```sh
+go build -buildvcs=false ./cmd/widevine-license-helper
+```
+
+This writes a `widevine-license-helper` executable to the current directory. It takes no command-line arguments; audible-rs runs it and talks to it over stdin/stdout.
 
 ## Configuration
 
-Configuration loading is supported on Linux. Other platforms build but return `helper_configuration_error` to a valid check until a safe platform-specific opener is implemented. Set `WIDEVINE_HELPER_CONFIG` to the path of a private UTF-8 JSON file. Create it in a directory controlled by the account running the helper. The file must be a regular file, not a symlink, with no group or other permission bits (for example, mode `0600`); the helper reads at most 64 KiB. Protect every parent directory and any backups as well. On Linux the helper pins the inspected entry, opens the final component without following symlinks and without blocking, then verifies the opened descriptor. The environment variable contains only the file path. Do not put actual credentials, certificates, PSSHs, licenses or keys in logs or issue reports.
-
-The file has this structure (the angle-bracketed values are placeholders, not usable configuration):
+Point `WIDEVINE_HELPER_CONFIG` at a JSON file. The values below are placeholders:
 
 ```json
 {
-  "api_key": "<provider credential>",
+  "api_key": "<provider API key>",
   "scheme": "ChromeCDM",
   "service": "<provider service identifier>",
-  "service_certificate_b64": "<standard padded base64 certificate>",
+  "service_certificate_b64": "<service certificate, standard padded base64>",
   "get_cached_keys": true
 }
 ```
 
-`api_key`, `scheme`, and a nonempty canonical standard-base64 `service_certificate_b64` are required; `service` is required by the adapter for `L1` and `L2`. The supported scheme labels are `ChromeCDM`, `L3`, `Widevine`, `L1`, and `L2`. The boolean requests cache lookup, but the provider may return a cache result regardless of its value. Unknown configuration fields are rejected. Configuration is read only after a valid title request; `check` and setup EOF do not read it or contact the provider.
+| Field | Required | Notes |
+| --- | --- | --- |
+| `api_key` | Yes | Visible ASCII only. |
+| `scheme` | Yes | One of `ChromeCDM`, `L3`, `Widevine`, `L1`, `L2`. |
+| `service_certificate_b64` | Yes | Canonical standard base64, non-empty. |
+| `service` | For `L1` and `L2` | Optional for other schemes. |
+| `get_cached_keys` | No | Asks the provider to return cached keys if it has them. The provider may return cached keys either way. |
 
-Build with Go 1.26 or later (a supported release; use its latest patch) using `go build -buildvcs=false .`. The executable accepts no mode arguments and uses stdin/stdout for JSON Lines. Lines are limited to 1 MiB including LF; replies are flushed per exchange. Complete standard-size and extended-size Widevine PSSH boxes (versions 0 and 1) are accepted; size-zero boxes are rejected because they do not declare a standalone extent. Terminal errors have a fixed code and contain no provider diagnostics. Provider calls use a fixed HTTPS origin, no proxy or redirects, and a 20-second HTTP timeout; there is no timeout while waiting between bridge exchanges. An output failure exits unsuccessfully, because a broken stream may already contain a partial frame.
+Unknown fields are rejected. The file is read only when a title is actually requested, so audible-rs's setup check works without it.
 
-## Verification and limitations
+**Keep the file private.** The helper refuses to read it unless all of these are true:
 
-The implementation supports only the response shapes accepted by [the adapter](internal/decryptlabs/README.md), which are based on an unofficial reference rather than an established provider contract. The encoding accepted by the provider for PSSH, the cache response formats, provider error semantics and actual entitlement remain unverified. No track KID is selected here. The maintainer draft also notes that the current Rust manifest parser retains inner initialization data rather than the complete box this helper requires; bridge changes and an interoperability test are still needed.
+- it is a regular file, not a symlink;
+- it has no group or other permissions (for example `chmod 600`);
+- it is no larger than 64 KiB.
 
-Synthetic tests run the command entry point in a subprocess of the Go test binary, with an in-memory provider transport compiled only in `_test.go` files. A separate test builds the ordinary production executable and exercises its local handshake. No production build tag or environment switch injects a fake provider. On Linux with libseccomp installed, `python3 -B scripts/socket_deny_exec.py` can deny the listed socket syscalls for the command and its descendants. Its marker verifies only that creating a new IPv4 socket was denied; inherited socket descriptors and mechanisms such as io_uring are not covered, so it is not a complete network sandbox. Set a workspace-local `TMPDIR` and the desired Go cache first. Run offline checks with the installed Go toolchain:
+Keep its directory and any backups private too; file permission checks can't protect against an untrusted parent directory.
+
+## Protocol overview
+
+Each message is one UTF-8 JSON object per line, at most 1 MiB including the newline, in the form `{"version":1,"message":"...","data":{...}}`. Binary values are standard padded base64.
+
+A session with a fresh license exchange looks like this (`→` is audible-rs to helper, `←` is helper to audible-rs):
+
+```text
+→ {"version":1,"message":"check","data":{"api":"widevine"}}
+← {"version":1,"message":"check_ok","data":{"api":"widevine","capabilities":["cache"],"contract":1}}
+→ {"version":1,"message":"widevine_start","data":{"asin":"<ASIN>","pssh_b64":"<complete PSSH box>"}}
+← {"version":1,"message":"license_request","data":{"challenge_b64":"<challenge>"}}
+→ {"version":1,"message":"license_response","data":{"license_b64":"<Audible license response>"}}
+← {"version":1,"message":"keys","data":{"keys":[{"kid_b64":"<KID>","key_b64":"<key>"}]}}
+```
+
+- **Setup only:** if stdin closes after `check_ok`, the helper exits successfully.
+- **Cache hit:** the helper answers `widevine_start` with `cached_keys` (same `keys` shape) and the session ends there.
+- **One session per process.** Start a new process for each title.
+- `pssh_b64` must be a complete Widevine PSSH box (version 0 or 1), not just its inner initialization data.
+- The helper validates every returned KID and key (16 bytes each) but does not check them against the selected track. That is audible-rs's job. If cached keys don't include the track's KID, the helper can't force a fresh exchange.
+
+### Errors
+
+On failure the helper writes one error message and exits with status 1:
+
+```text
+← {"version":1,"message":"error","error_code":"provider_unavailable"}
+```
+
+| `error_code` | Meaning |
+| --- | --- |
+| `invalid_request` | A malformed, out-of-order or unexpected message from audible-rs. |
+| `helper_configuration_error` | Missing or unsafe config file, bad settings, an unsupported platform, or the provider refused the API key (HTTP 401/403). |
+| `provider_unavailable` | Network failure, timeout, rate limiting (HTTP 408/429) or a provider server error. |
+| `provider_rejected` | The provider declined the request. |
+| `invalid_provider_response` | The provider's reply was malformed, ambiguous or too large. |
+
+Error messages never include provider diagnostics or sensitive values. Other exit behavior:
+
+- the helper exits 0 after sending `cached_keys` or `keys`, or when stdin closes after `check_ok`;
+- it exits 1 if stdin closes while it is waiting for `license_response`.
+
+Each provider call has a 20-second timeout and is never retried. The helper doesn't time out while waiting for audible-rs's next message.
+
+## Known limitations
+
+- The Decrypt Labs adapter is based on an unofficial API reference. The PSSH encoding it sends, the cached-key formats, error behavior and actual entitlement are all unverified. See [the adapter notes](internal/decryptlabs/README.md).
+- audible-rs's current manifest parser keeps only the inner initialization data, not the complete PSSH box this helper requires. A bridge change and a real end-to-end test are still needed.
+- There is no local CDM fallback and no automatic retry.
+
+## Development
+
+The code is laid out as follows:
+
+- `cmd/widevine-license-helper/` holds the executable and its tests.
+- `internal/transport/` holds the size-bounded JSON Lines reader and writer.
+- `internal/decryptlabs/` holds the provider adapter.
+
+All checks run offline with synthetic data. No credentials, Audible account or network access are needed.
+
 ```sh
 go test -buildvcs=false -race -count=1 ./...
 go vet -buildvcs=false ./...
-python3 -m unittest discover -s tests -v
+python3 -m unittest discover -s tests -v   # repository checks
 python3 scripts/check_repo.py
 ```
 
-See [design notes](docs/design.md). This independent project is not affiliated with Audible or Decrypt Labs. Licensed under [MIT](LICENSE).
+The command tests run the real entry point in a subprocess with a fake provider that exists only in `_test.go` files. The production binary contains no fake-provider path.
+
+On Linux with libseccomp installed, `python3 -B scripts/socket_deny_exec.py` runs a command with selected socket system calls denied, as an extra guard against accidental network use. It only verifies that opening a new IPv4 socket fails, and it is not a complete sandbox: inherited sockets and io_uring are not covered.
+
+**Never commit or post** real API keys, certificates, PSSHs, challenges, licenses or content keys, including in issues and logs. See [CONTRIBUTING.md](CONTRIBUTING.md) and [SECURITY.md](SECURITY.md).
+
+## More
+
+- [Design notes](docs/design.md): session lifecycle, size limits and safety details.
+- [Changelog](CHANGELOG.md)
+
+This is an independent project, not affiliated with Audible or Decrypt Labs. Licensed under [MIT](LICENSE).
