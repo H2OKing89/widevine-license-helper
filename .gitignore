@@ -35,3 +35,6 @@ config.local.*
 .vscode/
 .idea/
 .DS_Store
+.hermes/
+AGENTS.md
+CLAUDE.md

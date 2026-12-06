@@ -10,11 +10,28 @@ permissions:
 
 jobs:
   repository-checks:
-    name: Documentation and repository checks
+    name: Go and repository checks
     runs-on: ubuntu-latest
+    env:
+      GOTOOLCHAIN: local
+      GOPROXY: 'off'
+      GOSUMDB: 'off'
     steps:
       - name: Check out repository
         uses: actions/checkout@v4
+      - name: Set up Go
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          # Resolve the newest patch of the go.mod minimum release.
+          check-latest: true
+          cache: false
+      - name: Check Go formatting
+        run: test -z "$(gofmt -l .)"
+      - name: Test Go packages with race detection
+        run: go test -buildvcs=false -race -count=1 ./...
+      - name: Vet Go packages
+        run: go vet -buildvcs=false ./...
       - name: Test repository checker
         run: python3 -m unittest discover -s tests -v
       - name: Check repository documentation
