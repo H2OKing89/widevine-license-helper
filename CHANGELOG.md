@@ -7,6 +7,7 @@
 - Add a provisional Decrypt Labs adapter covering cached keys and a single challenge/license exchange, with a fixed HTTPS origin, no proxy or redirects, and a 20-second timeout per call.
 - Add a standalone helper executable implementing the review-draft Widevine protocol (`check`, `widevine_start`, `license_response`) for one session per process.
 - Add Linux-only loading of a private, owner-only JSON configuration file named by `WIDEVINE_HELPER_CONFIG`; other platforms fail closed with `helper_configuration_error`.
-- Map provider HTTP 401/403 to `helper_configuration_error` and 408/429 to `provider_unavailable`; reject API keys containing control or non-ASCII characters as a configuration error.
+- Map provider HTTP 401 to `helper_configuration_error`, 403 to `provider_rejected`, and 408/429 to `provider_unavailable`; reject API keys containing control or non-ASCII characters as a configuration error.
+- Treat EOF while a license response is pending as a clean bridge cancellation (exit 0, no output), matching the shared contract.
 - Run Go formatting, race-enabled tests and vet in CI.
 - Tested only with synthetic fixtures and an in-memory provider transport. Provider behavior and audible-rs interoperability are unverified, and no release has been made.

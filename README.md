@@ -95,15 +95,17 @@ On failure the helper writes one error message and exits with status 1:
 | `error_code` | Meaning |
 | --- | --- |
 | `invalid_request` | A malformed, out-of-order or unexpected message from audible-rs. |
-| `helper_configuration_error` | Missing or unsafe config file, bad settings, an unsupported platform, or the provider refused the API key (HTTP 401/403). |
+| `helper_configuration_error` | Missing or unsafe config file, bad settings, an unsupported platform, or the provider reported invalid credentials (HTTP 401). |
 | `provider_unavailable` | Network failure, timeout, rate limiting (HTTP 408/429) or a provider server error. |
-| `provider_rejected` | The provider declined the request. |
+| `provider_rejected` | The provider declined the request, including HTTP 403 and other 4xx statuses not listed above. |
 | `invalid_provider_response` | The provider's reply was malformed, ambiguous or too large. |
 
 Error messages never include provider diagnostics or sensitive values. Other exit behavior:
 
 - the helper exits 0 after sending `cached_keys` or `keys`, or when stdin closes after `check_ok`;
-- it exits 1 if stdin closes while it is waiting for `license_response`.
+- it also exits 0, with no further output, if stdin closes while it is waiting for `license_response`. audible-rs can use this to cancel a session, for example when Audible declines the license request.
+
+A clean exit on stdin closing requires the close to fall between messages. If stdin closes partway through a message (no trailing newline), the helper sends `invalid_request` and exits 1.
 
 Each provider call has a 20-second timeout and is never retried. The helper doesn't time out while waiting for audible-rs's next message.
 

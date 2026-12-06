@@ -265,11 +265,13 @@ func (a *Adapter) post(ctx context.Context, path string, body any, out any) erro
 	return nil
 }
 
-// statusError classifies a non-200 provider status. Credential failures point
-// at helper configuration; timeouts and rate limits are transient.
+// statusError classifies a non-200 provider status. Only 401, which
+// specifically identifies missing or invalid credentials, points at helper
+// configuration; a bare 403 is a provider refusal. Timeouts and rate limits
+// are transient.
 func statusError(status int) error {
 	switch {
-	case status == http.StatusUnauthorized || status == http.StatusForbidden:
+	case status == http.StatusUnauthorized:
 		return ErrConfiguration
 	case status == http.StatusRequestTimeout || status == http.StatusTooManyRequests:
 		return ErrUnavailable

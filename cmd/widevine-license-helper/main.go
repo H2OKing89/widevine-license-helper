@@ -131,7 +131,9 @@ func runForPlatform(in io.Reader, out io.Writer, supported bool) int {
 	}
 	r, e = read()
 	if errors.Is(e, io.EOF) {
-		return 1
+		// The bridge cancelled the session, e.g. because Audible declined the
+		// license request. EOF is a clean shutdown under the shared contract.
+		return 0
 	}
 	if e != nil {
 		return fail("invalid_request")

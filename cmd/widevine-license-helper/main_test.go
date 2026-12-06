@@ -359,14 +359,15 @@ func TestExecutableFlows(t *testing.T) {
 			c.assertCalls(t, "")
 		})
 	}
-	t.Run("premature fresh EOF", func(t *testing.T) {
+	t.Run("bridge cancels with EOF while license is pending", func(t *testing.T) {
 		c := newChild(t, "fresh", true)
 		check(c, t)
 		r := c.exchange(t, startLine())
 		if r["message"] != "license_request" {
 			t.Fatal(r)
 		}
-		c.finish(t, false)
+		// Clean shutdown: exit 0, no further output, no decrypt-response call.
+		c.finish(t, true)
 		c.assertCalls(t, "/get-request\n")
 	})
 	t.Run("invalid PSSH before config", func(t *testing.T) {

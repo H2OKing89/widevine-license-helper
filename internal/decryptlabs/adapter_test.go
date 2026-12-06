@@ -353,7 +353,7 @@ func TestDefaultTransportIsExplicitAndProxyFree(t *testing.T) {
 func TestStatusClassification(t *testing.T) {
 	for status, want := range map[int]error{
 		http.StatusUnauthorized:        ErrConfiguration,
-		http.StatusForbidden:           ErrConfiguration,
+		http.StatusForbidden:           ErrRejected,
 		http.StatusRequestTimeout:      ErrUnavailable,
 		http.StatusTooManyRequests:     ErrUnavailable,
 		http.StatusBadRequest:          ErrRejected,
