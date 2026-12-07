@@ -36,7 +36,7 @@ Once the sink has opened, the protocol output is the same as with diagnostics of
 
 ## Tests
 
-The synthetic suite runs the same main entry point in a subprocess of the Go test binary, where `_test.go` code injects an in-memory HTTP transport. A separate untagged production build tests the local handshake; production source has no fake-provider path. Subprocess tests keep stdin open while receiving replies, then cover setup EOF, cached and fresh paths, configuration and input failures, oversized output, malformed provider data and call counts. Component tests cover transport boundaries and adapter behavior. Diagnostics tests run the same entry point with the sink enabled. They cover:
+The synthetic suite runs the same main entry point in a subprocess of the Go test binary, where `_test.go` code injects an in-memory HTTP transport. A separate untagged production build tests the local handshake; production source has no fake-provider path. Subprocess tests keep stdin open while receiving replies, then cover setup EOF, cached and fresh paths, configuration and input failures, oversized output, malformed provider data and call counts. Component tests cover transport boundaries and adapter behavior. Fuzz tests check the untrusted-input parsers (framing, strict JSON validation, PSSH boxes and provider key lists) against independent properties, such as a separate sequential PSSH reader and a decoder walk for duplicate and case-variant names; plain `go test` runs only their seeds. Diagnostics tests run the same entry point with the sink enabled. They cover:
 
 - both provider branches, including cached keys when caching was not requested;
 - provider, configuration and input failures, with their categories and HTTP statuses;

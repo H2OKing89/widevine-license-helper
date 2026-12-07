@@ -26,10 +26,37 @@ The helper never sees Audible credentials, and audible-rs never sees provider cr
 ## Build
 
 ```sh
-go build -buildvcs=false ./cmd/widevine-license-helper
+scripts/build.sh
 ```
 
-This writes a `widevine-license-helper` executable to the current directory. It takes no command-line arguments; audible-rs runs it and talks to it over stdin/stdout.
+This builds with the verified Go toolchain (`go1.26.11`, overridable through `GOTOOLCHAIN`) and writes to `dist/`:
+
+- `widevine-license-helper`, the executable;
+- `widevine-license-helper.sha256`, its SHA-256;
+- `BUILDINFO.txt`, the source commit, the toolchain, the binary's SHA-256 and the `go version -m` build details.
+
+Rebuilding the same source with the same toolchain, build settings and environment gave an identical binary on one Linux machine. Different settings give different binaries: for example, `CGO_ENABLED=0` and `CGO_ENABLED=1` builds differ. With cgo the C compiler and libraries matter too, and builds on other machines haven't been compared. `BUILDINFO.txt` records the settings Go embeds (such as `CGO_ENABLED`, `GOOS` and `GOARCH`), but not the whole environment. The script takes an optional output directory: `scripts/build.sh [--force] [DIR]`. It refuses any destination inside `build/`, including through symlinks, before creating anything. It needs bash 4, GNU coreutils and util-linux `flock`. Check which Go built any binary with `go version -m <binary>`.
+
+**Checking a set.** `scripts/build.sh --verify [DIR]` exits 0 only if:
+
+- the three files are regular files;
+- the `.sha256` file is exactly the line the script writes for the binary's actual SHA-256, and `BUILDINFO.txt` has exactly one `binary_sha256` line naming the same hash;
+- no staging directory (`.build-*`) records a publication that didn't finish, because it was killed or its rollback failed. Such a destination is reported as unresolved even if the hashes agree.
+
+It holds a shared lock on the destination while checking, so it waits for a publication by this script to finish. Run it before trusting outputs after a crash or kill. Matching hashes show only that the files describe a binary with these bytes, not that they came from the same run or which source was compiled: byte-identical binaries built from different commits can't be told apart. Removing an unresolved staging directory without restoring its `.prev` or rebuilding discards that evidence.
+
+**Source commit.** The commit is marked `-dirty` if `git status` shows changes, including untracked files. It is also marked `-dirty` if any build input is outside the repository, isn't in HEAD (ignored files included), or has raw bytes on disk that differ from its HEAD blob. Build inputs are the files the build compiles or embeds, as `go list` reports them for the toolchain and platform, from the main module and from any module replaced by a local directory (`replace … => ./dir`). They also include `go.mod`, `go.sum` and each such replacement's `go.mod`. The raw-bytes comparison applies no git attributes and runs no clean filters, so stale stat data, end-of-line normalization and filters can't hide an edit. A checkout that eol settings or a smudge filter (such as Git LFS) changed therefore counts as `-dirty`; `git status` itself may still run configured clean filters. The standard library and modules from the module cache (required, or replaced by a module version) are not checked. If any index entry is marked assume-unchanged or skip-worktree, which makes `git status` skip its contents, the commit is recorded as `unknown`. Only this script's untracked outputs in the destination, and files inside the staging directory this run created, are ignored; other `.build-*` entries and tracked files in the output directory count like any other source. `GOWORK` is set to `off`. The status is read before and after the build. If HEAD or the status changed, or either can't be read, the commit is recorded as `unknown`. This is not proof of the exact compiled source: an edit undone before the build finishes, a further change to an already modified file that isn't a build input, and inputs outside the repository's files (the toolchain itself, environment such as `CGO_CFLAGS`, C headers and libraries) aren't checked.
+
+**Publication.** Assuming the destination is writable only by you and processes you trust:
+
+- Before building, outputs that are symlinks (dangling or not) or not regular files are refused, even with `--force`; without `--force` any existing output is refused.
+- Outputs are built in a private staging directory inside the destination, then published while holding an advisory lock on it. The lock serializes runs of this script only.
+- Without `--force` each file is hard-linked into place, which never replaces an existing name, so an output that appears during the build makes the build fail. With `--force` each file is renamed into place, replacing whatever is there (a symlink included) without following it, after the previous set is kept as hard links in the staging directory.
+- If publication fails, or is interrupted by INT, TERM or HUP, it is rolled back: the previous set is restored and this run's files removed. A file is removed only after it has been moved into the private staging directory and found to be the exact file (device and inode) this run created; anything else is put back without replacing a name. Until publication or rollback ends, a private link to each new file is kept in the staging directory, so its inode can't be reused by another file in the meantime. If rollback can't complete, the staging directory, holding the backups, is kept and its location reported.
+
+Not guaranteed: SIGKILL, a crash or power loss during publication can leave a mixed set and a staging directory; `--verify` reports the destination as unresolved while that staging directory remains. With `--force`, the staging directory's `.prev` holds the complete previous set only once all its backups have been made: an interruption while they are being made leaves `.prev` partial, but the destination still unchanged. Without `--force` there is no `.prev`. Nothing is fsynced, so after power loss files may also be empty or missing. Another process that writes to the destination without this script isn't coordinated by the lock: with `--force` its entries may be replaced, rollback briefly moves an entry aside to check it, and `--verify` can't detect a mixed set whose hashes agree. If others can write to the destination, none of these guarantees hold.
+
+The executable takes no command-line arguments; audible-rs runs it and talks to it over stdin/stdout.
 
 ## Configuration
 
@@ -254,6 +281,12 @@ python3 -m unittest discover -s tests -v   # repository checks
 python3 scripts/check_repo.py
 ```
 
+Fuzz tests cover the parsers that read untrusted input: `FuzzReadObject` (bridge framing), `FuzzSafeJSON` (bridge messages and configuration), `FuzzValidPSSH`, `FuzzValidateJSON` and `FuzzParseKeys` (provider replies). `go test` runs only their seed inputs; to fuzz one, for example:
+
+```sh
+go test -run '^$' -fuzz '^FuzzValidPSSH$' -fuzztime=60s ./internal/decryptlabs
+```
+
 CI also runs these, which need network access to fetch the tools (versions are pinned in the workflows):
 
 ```sh
@@ -262,7 +295,7 @@ GOTOOLCHAIN=go1.26.11 govulncheck ./...         # Go vulnerability database
 gitleaks git --redact --log-opts=--all .        # secret scan of all commits
 ```
 
-`govulncheck` reports vulnerabilities for the Go toolchain it runs with, including the standard library, so select the toolchain explicitly. Go 1.26.11 is the currently verified toolchain: the build and all checks pass with it, and govulncheck v1.10.0 reported no known vulnerabilities in the database used at the time of the scan. An older patch, Go 1.26.8, had reachable standard-library findings. Build releases with Go 1.26.11 (`GOTOOLCHAIN=go1.26.11 go build -buildvcs=false ./cmd/widevine-license-helper`). Other Go versions haven't been verified with these tools yet. `.gitleaks.toml` allowlists only specific synthetic test values; never add a real credential to it.
+`govulncheck` reports vulnerabilities for the Go toolchain it runs with, including the standard library, so select the toolchain explicitly. Go 1.26.11 is the currently verified toolchain: the build and all checks pass with it, and govulncheck v1.10.0 reported no known vulnerabilities in the database used at the time of the scan. An older patch, Go 1.26.8, had reachable standard-library findings. Build releases with Go 1.26.11, which `scripts/build.sh` selects by default. Other Go versions haven't been verified with these tools yet. `.gitleaks.toml` allowlists only specific synthetic test values; never add a real credential to it.
 
 The command tests run the real entry point in a subprocess with a fake provider that exists only in `_test.go` files. The production binary contains no fake-provider path.
 

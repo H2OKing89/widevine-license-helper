@@ -1,12 +1,13 @@
 # Contributing
 
-The project is in the planning stage. Before implementing a substantial change, open an issue or discuss the design with the maintainer.
+The helper is implemented but early, and it follows a review-draft protocol. Before implementing a substantial change, open an issue or discuss the design with the maintainer.
 
 ## Development
 
 - Keep provider-specific behavior in this project and the audible-rs helper interface provider-neutral.
 - Add focused tests using synthetic data. Tests should not require provider credentials, Audible credentials, live network access, or real media.
-- Run `python3 -m unittest discover -s tests -v` and `python3 scripts/check_repo.py`. These checks currently cover repository scaffolding only; add and run implementation-specific checks when code exists.
+- Run the checks listed under Development in the [README](README.md): the Go tests, vet, the Python repository checks and, where you have the tools, golangci-lint, govulncheck and gitleaks.
+- Build release binaries with `scripts/build.sh`, which records the toolchain and a SHA-256 next to the executable.
 - Explain changes and any untested behavior in your pull request.
 
 ## Sensitive material
