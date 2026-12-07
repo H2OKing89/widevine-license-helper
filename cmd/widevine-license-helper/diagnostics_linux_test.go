@@ -314,33 +314,29 @@ func TestDiagnosticsFailuresAndCancellation(t *testing.T) {
 		}
 		return out + "\n"
 	}
-	for _, tc := range []struct {
+	type failureCase struct {
 		name, scenario string
 		noConfig       bool
 		steps          []step
 		success        bool
 		calls, want    string
-	}{
-		{"transport failure", "unavailable", false, []step{expectError("provider_unavailable", start)}, false, "/get-request\n",
-			sumOpenToStart + call("get_request", "provider_unavailable", 0) + end("provider_unavailable", "get_request")},
-		{"timeout", "timeout", false, []step{expectError("provider_unavailable", start)}, false, "/get-request\n",
-			sumOpenToStart + call("get_request", "provider_unavailable", 0) + end("provider_unavailable", "get_request")},
-		{"HTTP 401", "status:401", false, []step{expectError("helper_configuration_error", start)}, false, "/get-request\n",
-			sumOpenToStart + call("get_request", "helper_configuration_error", 401) + end("helper_configuration_error", "get_request")},
-		{"HTTP 403", "status:403", false, []step{expectError("provider_rejected", start)}, false, "/get-request\n",
-			sumOpenToStart + call("get_request", "provider_rejected", 403) + end("provider_rejected", "get_request")},
-		{"HTTP 429", "status:429", false, []step{expectError("provider_unavailable", start)}, false, "/get-request\n",
-			sumOpenToStart + call("get_request", "provider_unavailable", 429) + end("provider_unavailable", "get_request")},
-		{"HTTP 502", "status:502", false, []step{expectError("provider_unavailable", start)}, false, "/get-request\n",
-			sumOpenToStart + call("get_request", "provider_unavailable", 502) + end("provider_unavailable", "get_request")},
-		{"provider failed message", "failed", false, []step{expectError("provider_rejected", start)}, false, "/get-request\n",
-			sumOpenToStart + call("get_request", "provider_rejected", 0) + end("provider_rejected", "get_request")},
-		{"malformed cached keys", "malformed", false, []step{expectError("invalid_provider_response", start)}, false, "/get-request\n",
-			sumOpenToStart + call("get_request", "invalid_provider_response", 0) + end("invalid_provider_response", "get_request")},
-		{"ambiguous cached keys and challenge", "ambiguous", false, []step{expectError("invalid_provider_response", start)}, false, "/get-request\n",
-			sumOpenToStart + call("get_request", "invalid_provider_response", 0) + end("invalid_provider_response", "get_request")},
-		{"conflicting duplicate KID", "conflict", false, []step{expectError("invalid_provider_response", start)}, false, "/get-request\n",
-			sumOpenToStart + call("get_request", "invalid_provider_response", 0) + end("invalid_provider_response", "get_request")},
+	}
+	// getRequestFailure is a start that the provider's first call fails.
+	getRequestFailure := func(name, scenario, code string, status int) failureCase {
+		return failureCase{name: name, scenario: scenario, steps: []step{expectError(code, start)}, calls: "/get-request\n",
+			want: sumOpenToStart + call("get_request", code, status) + end(code, "get_request")}
+	}
+	for _, tc := range []failureCase{
+		getRequestFailure("transport failure", "unavailable", "provider_unavailable", 0),
+		getRequestFailure("timeout", "timeout", "provider_unavailable", 0),
+		getRequestFailure("HTTP 401", "status:401", "helper_configuration_error", 401),
+		getRequestFailure("HTTP 403", "status:403", "provider_rejected", 403),
+		getRequestFailure("HTTP 429", "status:429", "provider_unavailable", 429),
+		getRequestFailure("HTTP 502", "status:502", "provider_unavailable", 502),
+		getRequestFailure("provider failed message", "failed", "provider_rejected", 0),
+		getRequestFailure("malformed cached keys", "malformed", "invalid_provider_response", 0),
+		getRequestFailure("ambiguous cached keys and challenge", "ambiguous", "invalid_provider_response", 0),
+		getRequestFailure("conflicting duplicate KID", "conflict", "invalid_provider_response", 0),
 		{"oversized key frame", "large", false, []step{expectError("invalid_provider_response", start)}, false, "/get-request\n",
 			sumOpenToStart + "provider_call step=get_request branch=cached_keys outcome=ok\n" + end("invalid_provider_response", "output")},
 		{"missing config", "cached", true, []step{expectError("helper_configuration_error", start)}, false, "",
@@ -522,6 +518,23 @@ func TestDiagnosticsUnavailableSinkFailsClosedAtCheck(t *testing.T) {
 			}
 		}
 	}
+	symlinkSetup := func(suffix string) setup {
+		return func(t *testing.T, base string) (string, func(*testing.T)) {
+			target := filepath.Join(base, "target")
+			if err := os.Mkdir(target, 0700); err != nil {
+				t.Fatal(err)
+			}
+			link := filepath.Join(base, "link")
+			if err := os.Symlink(target, link); err != nil {
+				t.Fatal(err)
+			}
+			return link + suffix, func(t *testing.T) {
+				if len(listDir(t, target)) != 0 {
+					t.Fatal("symlinked directory was written")
+				}
+			}
+		}
+	}
 	cases := map[string]setup{
 		"missing": func(t *testing.T, base string) (string, func(*testing.T)) {
 			p := filepath.Join(base, "absent")
@@ -534,36 +547,8 @@ func TestDiagnosticsUnavailableSinkFailsClosedAtCheck(t *testing.T) {
 		"relative": func(t *testing.T, base string) (string, func(*testing.T)) {
 			return "relative-diag", func(*testing.T) {}
 		},
-		"symlink": func(t *testing.T, base string) (string, func(*testing.T)) {
-			target := filepath.Join(base, "target")
-			if err := os.Mkdir(target, 0700); err != nil {
-				t.Fatal(err)
-			}
-			link := filepath.Join(base, "link")
-			if err := os.Symlink(target, link); err != nil {
-				t.Fatal(err)
-			}
-			return link, func(t *testing.T) {
-				if len(listDir(t, target)) != 0 {
-					t.Fatal("symlinked directory was written")
-				}
-			}
-		},
-		"symlink with trailing slash": func(t *testing.T, base string) (string, func(*testing.T)) {
-			target := filepath.Join(base, "target")
-			if err := os.Mkdir(target, 0700); err != nil {
-				t.Fatal(err)
-			}
-			link := filepath.Join(base, "link")
-			if err := os.Symlink(target, link); err != nil {
-				t.Fatal(err)
-			}
-			return link + "//", func(t *testing.T) {
-				if len(listDir(t, target)) != 0 {
-					t.Fatal("symlinked directory was written")
-				}
-			}
-		},
+		"symlink":                     symlinkSetup(""),
+		"symlink with trailing slash": symlinkSetup("//"),
 		"group readable": func(t *testing.T, base string) (string, func(*testing.T)) {
 			p := filepath.Join(base, "shared")
 			if err := os.Mkdir(p, 0700); err != nil || os.Chmod(p, 0750) != nil {
