@@ -7,7 +7,7 @@ The helper is implemented but early, and it follows a review-draft protocol. Bef
 - Keep provider-specific behavior in this project and the audible-rs helper interface provider-neutral.
 - Add focused tests using synthetic data. Tests should not require provider credentials, Audible credentials, live network access, or real media.
 - Run the checks listed under Development in the [README](README.md): the Go tests, vet, the Python repository checks and, where you have the tools, golangci-lint, govulncheck and gitleaks.
-- Build release binaries with `scripts/build.sh`, which records the toolchain and a SHA-256 next to the executable.
+- Build release binaries with `scripts/build.sh`, which writes the executable and its SHA-256 (the toolchain and source commit are embedded in the binary).
 - Explain changes and any untested behavior in your pull request.
 
 ## Sensitive material

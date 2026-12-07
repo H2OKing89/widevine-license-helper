@@ -9,7 +9,6 @@ import (
 	"io"
 	"net/http"
 	"os"
-	"runtime"
 	"strings"
 	"time"
 
@@ -38,7 +37,7 @@ type config struct {
 }
 
 func main()                               { os.Exit(run(os.Stdin, os.Stdout)) }
-func run(in io.Reader, out io.Writer) int { return runForPlatform(in, out, runtime.GOOS == "linux") }
+func run(in io.Reader, out io.Writer) int { return runForPlatform(in, out, configSupported) }
 
 type sessionDeps struct {
 	providerTransport http.RoundTripper

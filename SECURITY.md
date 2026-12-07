@@ -6,6 +6,6 @@ Please do not open a public issue containing a security vulnerability, account i
 
 ## Scope and precautions
 
-The helper is implemented but early: it follows a review-draft protocol, has no release yet, and Linux is its only supported runtime (see the [README](README.md)). Changes must keep provider credentials and certificate material out of command-line arguments, stdout, logs, fixtures, and version control. Stdout is reserved for protocol messages, which may themselves contain sensitive key material and must not be logged by the bridge or helper. The optional diagnostics files must never contain such material either.
+The helper is implemented but early: it follows a review-draft protocol, has no release yet, and Linux is the only platform tested at run time (see the [README](README.md)). Changes must keep provider credentials and certificate material out of command-line arguments, stdout, logs, fixtures, and version control. Stdout is reserved for protocol messages, which may themselves contain sensitive key material and must not be logged by the bridge or helper. The optional diagnostics files must never contain such material either.
 
 Use synthetic data in tests and reports. Git ignore rules are only a safety net, not a substitute for reviewing files before staging or publishing.

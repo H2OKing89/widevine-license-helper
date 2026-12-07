@@ -3,12 +3,11 @@
 package main
 
 import (
-	"errors"
 	"os"
 	"syscall"
 )
 
-var errUnsafeConfig = errors.New("unsafe configuration file")
+const configSupported = true
 
 // Linux O_PATH pins the inspected inode without opening its content. Holding
 // that descriptor prevents unlink/recreate races from reusing its inode number.

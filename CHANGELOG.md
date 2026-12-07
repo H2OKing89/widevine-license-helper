@@ -6,7 +6,7 @@
 - Add a Go module (minimum Go 1.26) with a bounded JSON Lines transport: 1 MiB per line including LF, UTF-8 JSON objects only.
 - Add a provisional Decrypt Labs adapter covering cached keys and a single challenge/license exchange, with a fixed HTTPS origin, no proxy or redirects, and a 20-second timeout per call.
 - Add a standalone helper executable implementing the review-draft Widevine protocol (`check`, `widevine_start`, `license_response`) for one session per process.
-- Add Linux-only loading of a private, owner-only JSON configuration file named by `WIDEVINE_HELPER_CONFIG`; other platforms fail closed with `helper_configuration_error`.
+- Add loading of a private, owner-only JSON configuration file named by `WIDEVINE_HELPER_CONFIG`. Linux pins the inspected inode before opening; other Unix systems open once and check the opened file; platforms without Unix permissions (Windows) fail closed with `helper_configuration_error`.
 - Map provider HTTP 401 to `helper_configuration_error`, 403 to `provider_rejected`, and 408/429 to `provider_unavailable`; reject API keys containing control or non-ASCII characters as a configuration error.
 - Treat EOF while a license response is pending as a clean bridge cancellation (exit 0, no output), matching the shared contract.
 - Run Go formatting, race-enabled tests and vet in CI.
@@ -17,7 +17,7 @@
 - Add golangci-lint (errcheck, govet, ineffassign, staticcheck, unused, gofmt) as its own CI job, and make deliberately ignored `Close` errors explicit.
 - Pin all workflow actions to commit SHAs, stop persisting checkout credentials, and add Dependabot for GitHub Actions and Go modules.
 - Expose the HTTP status of the adapter's latest provider request as a number: the status if it was not 200, otherwise 0. It resets before each request, so a successful request clears an earlier non-200 status. Returned errors are unchanged.
-- Add `scripts/build.sh`, which builds with the verified Go 1.26.11 toolchain by default and records a SHA-256 and the build details (`go version -m`, source commit, the binary's SHA-256) next to the executable. Publication is staged, locked and rolled back on failure or INT/TERM/HUP. `--verify` checks that the three files agree on the binary's hash and that no publication was left unfinished (a SIGKILL or crash can still leave a mixed set, which it then reports as unresolved); matching hashes don't show which run or source produced the files.
+- Add `scripts/build.sh`, which builds with the verified Go 1.26.11 toolchain by default, `-trimpath` and `CGO_ENABLED=0`, and writes the executable and its SHA-256. The source commit and toolchain are read from the binary with `go version -m`.
 - Add Go fuzz tests for the bridge framing, strict JSON validation, PSSH box validation and provider key parsing. Plain `go test` runs their seed inputs.
 - Update SECURITY.md and CONTRIBUTING.md, which still described the project as unimplemented, and point vulnerability reports to GitHub private vulnerability reporting, now enabled.
 - Document one live test with audible-rs `85778fc` and helper `a787dfe`, in which an AAC and a spatial-audio download succeeded, and its limits: provider path not recorded, media capture unverified, playable output produced by a separate remux tool. Provider behavior beyond that run remains unverified.
