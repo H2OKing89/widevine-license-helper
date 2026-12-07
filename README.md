@@ -257,12 +257,12 @@ python3 scripts/check_repo.py
 CI also runs these, which need network access to fetch the tools (versions are pinned in the workflows):
 
 ```sh
-golangci-lint run ./...                      # configured in .golangci.yml
-govulncheck ./...                            # Go vulnerability database
-gitleaks git --redact --log-opts=--all .     # secret scan of all commits
+golangci-lint run ./...                         # configured in .golangci.yml
+GOTOOLCHAIN=go1.26.11 govulncheck ./...         # Go vulnerability database
+gitleaks git --redact --log-opts=--all .        # secret scan of all commits
 ```
 
-`govulncheck` reports vulnerabilities for the Go version you build with, including the standard library. Build releases with the newest patch of Go 1.26 or later. `.gitleaks.toml` allowlists only specific synthetic test values; never add a real credential to it.
+`govulncheck` reports vulnerabilities for the Go toolchain it runs with, including the standard library, so select the toolchain explicitly. Go 1.26.11 is the currently verified toolchain: the build and all checks pass with it, and govulncheck v1.10.0 reported no known vulnerabilities in the database used at the time of the scan. An older patch, Go 1.26.8, had reachable standard-library findings. Build releases with Go 1.26.11 (`GOTOOLCHAIN=go1.26.11 go build -buildvcs=false ./cmd/widevine-license-helper`). Other Go versions haven't been verified with these tools yet. `.gitleaks.toml` allowlists only specific synthetic test values; never add a real credential to it.
 
 The command tests run the real entry point in a subprocess with a fake provider that exists only in `_test.go` files. The production binary contains no fake-provider path.
 
