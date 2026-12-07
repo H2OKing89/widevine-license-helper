@@ -1,0 +1,65 @@
+name: Security checks
+
+# Kept separate from the offline repository checks so security and functional
+# failures are reported independently. Both jobs need network access to fetch
+# their pinned tools (verified by the Go checksum database) and, for
+# govulncheck, the Go vulnerability database. The weekly run catches new
+# standard-library vulnerabilities that appear without a code change.
+
+on:
+  push:
+  pull_request:
+  schedule:
+    - cron: '23 6 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  secrets:
+    name: Secret scan (gitleaks, full history)
+    runs-on: ubuntu-latest
+    env:
+      GITLEAKS_VERSION: v8.30.1
+    steps:
+      - name: Check out repository with full history
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Set up Go
+        uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5.6.0
+        with:
+          go-version-file: go.mod
+          check-latest: true
+          cache: false
+      - name: Install gitleaks
+        run: go install "github.com/zricethezav/gitleaks/v8@${GITLEAKS_VERSION}"
+      - name: Scan all commits
+        # .gitleaks.toml keeps the default rules and allowlists only named
+        # synthetic test values. --redact keeps any match out of the log.
+        run: gitleaks git --config .gitleaks.toml --redact --no-banner --exit-code 1 --log-opts=--all .
+
+  vulnerabilities:
+    name: Go vulnerability scan (govulncheck)
+    runs-on: ubuntu-latest
+    env:
+      GOVULNCHECK_VERSION: v1.10.0
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - name: Set up Go
+        uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5.6.0
+        with:
+          go-version-file: go.mod
+          # Scan the newest patch release of the go.mod minimum, the same
+          # toolchain the repository checks use.
+          check-latest: true
+          cache: false
+      - name: Install govulncheck
+        run: go install "golang.org/x/vuln/cmd/govulncheck@${GOVULNCHECK_VERSION}"
+      - name: Run govulncheck
+        run: govulncheck ./...

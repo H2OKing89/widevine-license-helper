@@ -1,6 +1,6 @@
 # Design notes
 
-The standalone executable implements the maintainer's review-draft Widevine protocol, with synthetic offline tests only. The provider wire behavior has not been verified. Interoperability with the audible-rs bridge has been exercised only synthetically, in a private harness described under Tests; live interoperability has not been verified. The draft and provider details remain provisional.
+The standalone executable implements the maintainer's review-draft Widevine protocol. Most evidence is synthetic: offline tests in this repository and a private cross-process harness, described under Tests. One live test with audible-rs succeeded; its scope and limits are in the README's Test evidence section, and the provider path it took was not recorded. The draft and provider details remain provisional.
 
 ## Session and ownership
 
@@ -18,9 +18,34 @@ Protocol frames remain independently limited to 1 MiB including LF, and each ada
 
 The adapter's fixed HTTPS client disables proxy use and redirects, has a 20-second timeout per provider call, and does not intentionally retry. A non-200 status of 401 maps to `helper_configuration_error`, because it specifically identifies a credential problem; 408, 429, 5xx and other non-4xx statuses map to `provider_unavailable`; 403 and other 4xx statuses map to `provider_rejected`. An API key containing anything other than visible ASCII, space or tab is a configuration error before any request. There is no inter-exchange deadline. Adapter response parsing intentionally accepts only its reviewed synthetic formats; it rejects ambiguous, incomplete, conflicting or malformed results. The provider documentation is unofficial and inconsistent on response formats; encoding of initialization data, provider cache behavior, actual scheme support, and error classifications remain unverified. These tests do not establish entitlement, hardware security, playback or interoperability.
 
+## Optional diagnostics
+
+Diagnostics are disabled unless `WIDEVINE_HELPER_DIAGNOSTICS_DIR` names a directory; the README documents the schema and the user-facing behavior. They use a separate file rather than stdout, which carries only protocol frames, or stderr, which the tested audible-rs bridge discards.
+
+The sink is opened after a valid `check` and before `check_ok`. That way a misconfigured sink is reported during audible-rs's setup check, and no provider contact or configuration read happens with diagnostics silently missing. On Linux the directory is opened with `O_DIRECTORY|O_NOFOLLOW`, then its descriptor is checked: owner must be the effective user, and there must be no group or other permission bits. Fewer than 1024 entries must already exist. Trailing slashes are stripped first, because they would make the kernel resolve a final symlink despite `O_NOFOLLOW`. The file is created relative to that descriptor with `O_CREAT|O_EXCL|O_NOFOLLOW` and mode `0600`. If the umask narrowed that mode, `fchmod` on the new descriptor sets exactly `0600`; the result is verified, and a file that fails the check is unlinked relative to the directory descriptor. A name collision gets a new random name, up to four attempts. The helper never creates the directory or changes any permissions. Other platforms fail closed, as they already do for sessions. As with the configuration file, earlier path components are followed and must be trusted.
+
+Records are built from fixed event names and categorical values that are checked against allowlists before encoding. Numbers are bounded: `t_ms` and `duration_ms` are capped at one hour, and `http_status` is recorded only between 100 and 599. Nothing from the protocol, the configuration or the provider is copied into a record. Branch events are emitted only after the adapter and the helper have both validated the response, so a malformed or ambiguous reply records an error and no branch. The provider's HTTP status comes from `Adapter.LastHTTPStatus`; the adapter's returned errors are unchanged sentinels.
+
+Each record is written as one complete line. Any of the following stops the sink for the rest of the process:
+
+- an invalid or oversized record, or more than 32 records or 4 KiB in a file;
+- a write error or short write;
+- a write that takes longer than 500 ms. The write runs in a goroutine, so a hung filesystem delays the protocol by at most that once.
+
+Once the sink has opened, the protocol output is the same as with diagnostics off, including when a later diagnostic write fails; tests compare transcripts byte for byte. An unusable directory is the exception: with diagnostics enabled the helper answers `check` with `helper_configuration_error` instead of the `check_ok` it would send with diagnostics disabled. Error `session_end` records are written before the error frame. On the success paths the key frame is validated first and `result_ready` is written before sending it, while `result_sent` and the `ok` `session_end` are written only after the write succeeds. If the sink is still writable, a bridge that kills the helper right after reading the keys therefore leaves at least `result_ready`. The file may end there, or may already include `result_sent` if the helper recorded it before being killed; no record claims delivery before the write has succeeded. If an earlier diagnostic write failed, the sink has already stopped and the file ends at the last record written before that failure. The branch is recorded before `license_request` is sent. `t_ms` counts from when the sink opens, after a valid `check`; `session_end`'s `duration_ms` counts from when the helper started reading input. A write that timed out is not cancelled and may still land before exit, but nothing after it is attempted. Closing the file at exit waits at most the same 500 ms, so a filesystem that stalls in `close` cannot hold up helper exit; the file is not closed at all after a stuck write.
+
 ## Tests
 
-The synthetic suite runs the same main entry point in a subprocess of the Go test binary, where `_test.go` code injects an in-memory HTTP transport. A separate untagged production build tests the local handshake; production source has no fake-provider path. Subprocess tests keep stdin open while receiving replies, then cover setup EOF, cached and fresh paths, configuration and input failures, oversized output, malformed provider data and call counts. Component tests cover transport boundaries and adapter behavior. The optional seccomp wrapper denies selected socket syscalls and probes creation of a new IPv4 socket; inherited descriptors and mechanisms such as io_uring remain outside its guarantee, so it is not a complete network sandbox. The suite uses no live provider, Audible account, DNS, socket server, media, or real credentials or keys. Repository documentation checks are separate from protocol tests.
+The synthetic suite runs the same main entry point in a subprocess of the Go test binary, where `_test.go` code injects an in-memory HTTP transport. A separate untagged production build tests the local handshake; production source has no fake-provider path. Subprocess tests keep stdin open while receiving replies, then cover setup EOF, cached and fresh paths, configuration and input failures, oversized output, malformed provider data and call counts. Component tests cover transport boundaries and adapter behavior. Diagnostics tests run the same entry point with the sink enabled. They cover:
+
+- both provider branches, including cached keys when caching was not requested;
+- provider, configuration and input failures, with their categories and HTTP statuses;
+- cancellation, a killed helper and concurrent sessions;
+- unusable directories, existing files and symlinks;
+- record, size and write-failure limits;
+- unchanged protocol output.
+
+Each run embeds per-test random synthetic secrets in provider replies, unknown fields, error bodies and headers, then checks that none reaches diagnostic files, their names or stderr. The optional seccomp wrapper denies selected socket syscalls and probes creation of a new IPv4 socket; inherited descriptors and mechanisms such as io_uring remain outside its guarantee, so it is not a complete network sandbox. The suite uses no live provider, Audible account, DNS, socket server, media, or real credentials or keys. Repository documentation checks are separate from protocol tests.
 
 ### Synthetic cross-process testing with audible-rs
 
@@ -37,4 +62,8 @@ One of the 19 cases observes that the tested audible-rs branch rejects an extend
 
 In the malformed and conflicting key-array cases, this helper rejected the simulated provider response first, so those cases alone do not show that the bridge independently rejects every malformed helper reply. After a simulated Audible denial, the bridge ended the helper process instead of closing its stdin, so the EOF cancellation path described above was not exercised across the process boundary.
 
-The production helper, the real provider, Audible, media decryption and the bridge's `.wvkey` key cache have not been verified together. Passing synthetic tests does not establish live interoperability.
+A later 23-test version of the harness passed 23 of 23 against audible-rs `85778fc` and this repository at `a787dfe`. It added inconsistent-size and 64-bit largesize PSSH box cases. With the optional diagnostics change applied to `a787dfe`, the same harness passed 23 of 23 again with diagnostics off. It passed 23 of 23 a second time with `WIDEVINE_HELPER_DIAGNOSTICS_DIR` set only in the test process.
+
+In that second run the variable reached the helper through the bridge's `sh -c` launch, and each of the 17 helper processes wrote one schema-valid file. 16 files were complete. The simulated Audible denial ended after `license_request_sent`, because the bridge stops the helper. Successful sessions ended with `result_sent` and `session_end`, because the bridge waits for the helper to exit normally.
+
+Passing synthetic tests does not establish live interoperability. The live test summarized in the README did not record the provider path, used a separate remux tool rather than the bridge's decryption, and did not knowingly exercise the bridge's `.wvkey` key cache.

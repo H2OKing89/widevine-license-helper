@@ -25,15 +25,9 @@ func (w *Writer) WriteObject(value any) error {
 	if w.failed {
 		return ErrWrite
 	}
-	data, err := json.Marshal(value)
+	data, err := encode(value)
 	if err != nil {
-		return ErrInvalid
-	}
-	if len(data) >= MaxLineBytes {
-		return ErrTooLong
-	}
-	if !validObject(data) || bytes.IndexByte(data, '\n') >= 0 {
-		return ErrInvalid
+		return err
 	}
 	frame := append(data, '\n')
 	for len(frame) > 0 {
@@ -51,4 +45,25 @@ func (w *Writer) WriteObject(value any) error {
 		}
 	}
 	return nil
+}
+
+// Validate reports the error WriteObject would return for value before
+// writing anything (ErrInvalid or ErrTooLong), without touching the output.
+func (w *Writer) Validate(value any) error {
+	_, err := encode(value)
+	return err
+}
+
+func encode(value any) ([]byte, error) {
+	data, err := json.Marshal(value)
+	if err != nil {
+		return nil, ErrInvalid
+	}
+	if len(data) >= MaxLineBytes {
+		return nil, ErrTooLong
+	}
+	if !validObject(data) || bytes.IndexByte(data, '\n') >= 0 {
+		return nil, ErrInvalid
+	}
+	return data, nil
 }

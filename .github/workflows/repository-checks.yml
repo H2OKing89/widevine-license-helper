@@ -18,9 +18,11 @@ jobs:
       GOSUMDB: 'off'
     steps:
       - name: Check out repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
       - name: Set up Go
-        uses: actions/setup-go@v5
+        uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5.6.0
         with:
           go-version-file: go.mod
           # Resolve the newest patch of the go.mod minimum release.
@@ -36,3 +38,28 @@ jobs:
         run: python3 -m unittest discover -s tests -v
       - name: Check repository documentation
         run: python3 scripts/check_repo.py
+
+  lint:
+    # Separate job: the action downloads the pinned golangci-lint release, so
+    # this job is not offline, while the checks above stay fully offline.
+    name: Go lint (golangci-lint)
+    runs-on: ubuntu-latest
+    env:
+      GOTOOLCHAIN: local
+      GOPROXY: 'off'
+      GOSUMDB: 'off'
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - name: Set up Go
+        uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5.6.0
+        with:
+          go-version-file: go.mod
+          check-latest: true
+          cache: false
+      - name: Run golangci-lint
+        uses: golangci/golangci-lint-action@ba0d7d2ec06a0ea1cb5fa41b2e4a3ab91d21278a # v9.3.0
+        with:
+          version: v2.15.0

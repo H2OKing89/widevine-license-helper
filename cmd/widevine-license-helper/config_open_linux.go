@@ -25,10 +25,10 @@ func openConfigWith(path string, open func(string, int, uint32) (int, error)) (*
 	}
 	pinned := os.NewFile(uintptr(pinnedFD), path)
 	if pinned == nil {
-		syscall.Close(pinnedFD)
+		_ = syscall.Close(pinnedFD)
 		return nil, errUnsafeConfig
 	}
-	defer pinned.Close()
+	defer func() { _ = pinned.Close() }() // O_PATH descriptor; nothing to flush
 	before, e := pinned.Stat()
 	if e != nil || !before.Mode().IsRegular() || before.Mode().Perm()&0077 != 0 {
 		return nil, errUnsafeConfig
@@ -39,12 +39,12 @@ func openConfigWith(path string, open func(string, int, uint32) (int, error)) (*
 	}
 	f := os.NewFile(uintptr(fd), path)
 	if f == nil {
-		syscall.Close(fd)
+		_ = syscall.Close(fd)
 		return nil, errUnsafeConfig
 	}
 	info, e := f.Stat()
 	if e != nil || !info.Mode().IsRegular() || info.Mode().Perm()&0077 != 0 || !os.SameFile(before, info) {
-		f.Close()
+		_ = f.Close()
 		return nil, errUnsafeConfig
 	}
 	return f, nil

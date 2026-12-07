@@ -4,7 +4,7 @@ A small standalone program that obtains Widevine content keys from an external l
 
 The first and only provider so far is Decrypt Labs. The protocol and project name are provider-neutral.
 
-> **Status: early, unverified.** The helper implements the audible-rs maintainer's *review-draft* protocol. It has been tested only with synthetic data and a fake in-memory provider. That includes synthetic cross-process tests against an audible-rs feature branch, run in a private harness that is not part of either repository (see the [design notes](docs/design.md)). Real provider behavior and live interoperability with audible-rs have **not** been verified, and the protocol may still change. There is no release yet.
+> **Status: early.** The helper implements the audible-rs maintainer's *review-draft* protocol, which may still change. One live test, in which audible-rs downloaded audio using this helper, has succeeded, with limits described below. Everything else is covered only by synthetic tests. See [Test evidence](#test-evidence) for exactly what each shows. There is no release yet.
 
 ## How it fits together
 
@@ -63,6 +63,97 @@ Unknown fields are rejected. The file is read only when a title is actually requ
 
 Keep its directory and any backups private too; file permission checks can't protect against an untrusted parent directory.
 
+## Diagnostics (optional)
+
+The helper can write a small diagnostic record of each session to a private directory. It is **off by default**; with it off, nothing is written and behavior is unchanged. It never writes to stdout (reserved for the protocol) or stderr (which audible-rs discards).
+
+### Opting in
+
+1. Create a directory that only you can access. The helper never creates it or changes its permissions:
+
+   ```sh
+   install -d -m 700 /path/to/private/helper-diagnostics
+   ```
+
+   Only the directory itself is checked, so its parent directories must not be writable by anyone else.
+
+2. Set `WIDEVINE_HELPER_DIAGNOSTICS_DIR` to that directory's **absolute** path in the helper's environment. If audible-rs, a wrapper script or a sandbox clears or filters the environment, pass the variable explicitly (for example in the helper command, `env WIDEVINE_HELPER_DIAGNOSTICS_DIR=... /path/to/widevine-license-helper`), and allow the helper to write to the directory. The audible-rs `feat/widevine-helper` bridge at `85778fc` does not clear the environment; in the synthetic harness the variable reached the helper unchanged. A launcher or sandbox that clears the environment has not been tested.
+
+An unset or empty variable disables diagnostics.
+
+### What happens
+
+- Each helper process creates one new file, `widevine-helper-<UTC time>-<random>.jsonl`, with mode `0600`. Files are created exclusively and without following symlinks; existing files are never opened, appended to or overwritten. Concurrent helpers write separate files.
+- A setup-only `check` also creates a file.
+- **If diagnostics are enabled but unusable, the helper refuses to work.** It answers `check` with `helper_configuration_error` and exits 1, before reading its configuration or contacting the provider. Unusable means:
+  - the path is not absolute or doesn't exist;
+  - the path is a symlink, or not a directory;
+  - the directory is not owned by you, or has any group or other permissions;
+  - the directory already holds 1024 or more entries;
+  - the file can't be created.
+- If a write fails, is short, or takes longer than 500 ms, the helper attempts no further records for that process and carries on with the protocol unchanged. A write that timed out is not cancelled and may still complete before the process exits. The helper doesn't fsync the file.
+- Each record is at most 256 bytes, each file at most 32 records and 4 KiB.
+
+**A file is complete only if its sequence numbers run 1, 2, 3, … without gaps and the last record is `session_end`.** Otherwise the helper was stopped or diagnostics failed partway through, and the file only shows how far recording got, not how far the session got. For example, the tested audible-rs branch kills the helper after Audible declines a license request.
+
+### Records
+
+Each line is a JSON object:
+
+```json
+{"v":1,"seq":4,"t_ms":212,"event":"provider_call","step":"get_request","branch":"cached_keys","outcome":"ok","duration_ms":211}
+```
+
+| Field | Values |
+| --- | --- |
+| `v` | Schema version, `1`. |
+| `seq` | 1, 2, 3, … within the file. |
+| `t_ms` | Milliseconds since the diagnostic file was opened, which happens after a valid `check` has been read. Capped at one hour. |
+| `event` | `session_open`, `check_ok_sent`, `start_received`, `provider_call`, `license_request_sent`, `license_response_received`, `result_ready`, `result_sent`, `session_end`. |
+| `step` | On `provider_call`: `get_request` or `decrypt_response`. |
+| `branch` | `cached_keys` or `challenge`. |
+| `outcome` | `ok` or `error`; on `session_end` also `setup_only` (input ended after `check`) or `cancelled` (input ended while waiting for `license_response`). |
+| `error` | One of the [error codes](#errors) below, or `stdout_failed` (a protocol frame couldn't be written). |
+| `stage` | On a failed `session_end`: `check`, `start`, `config`, `get_request`, `license_response`, `decrypt_response` or `output`. |
+| `http_status` | On a failed `provider_call`: the provider's non-200 HTTP status, if any. Only values from 100 to 599 are recorded. |
+| `duration_ms` | On `provider_call`: time for that provider call. On `session_end`: time since the helper started reading input, which also includes any wait for `check` before the file was opened. Capped at one hour. |
+
+The sequence of `event` values shows which path a session took:
+
+- **Cached keys:** `provider_call` (`get_request`, `ok`, `branch` `cached_keys`), then `result_ready` and `result_sent`.
+- **Fresh license:**
+  - `provider_call` (`get_request`, `ok`, `branch` `challenge`), then `license_request_sent`;
+  - then `license_response_received`, `provider_call` (`decrypt_response`, `ok`), `result_ready` and `result_sent`.
+
+`result_ready` is written after the key frame has been validated and just before it is sent. Only `result_sent` and a `session_end` with `outcome` `ok` confirm that the send succeeded; both are written only after it does. If the send fails, the file ends with a `session_end` whose `outcome` is `error` (`stdout_failed`), which doesn't confirm delivery. A bridge that stops the helper as soon as it has the keys can leave a file ending at `result_ready`.
+
+If an incomplete file has a `challenge` branch but no `license_response_received`, it doesn't show whether the helper received a license response: the helper may have been stopped while waiting, or recording may have stopped while the exchange went on.
+
+The branch is recorded only after the provider's response has been validated. It reflects what the provider actually returned, not the `get_cached_keys` setting: the provider may return cached keys even when you didn't ask for them.
+
+**Never recorded:**
+
+- credentials and API keys;
+- the configuration;
+- ASINs, PSSH boxes, challenges and license responses;
+- provider session IDs, KIDs and content keys;
+- certificates;
+- URLs and headers;
+- error text, provider messages and unknown provider fields;
+- raw payloads of any kind.
+
+All text values come from the fixed lists above. A value outside those lists stops diagnostics for that process rather than being written.
+
+**What diagnostics do not show.** `http_status` is the provider's status, never Audible's; the helper never sees Audible's responses. A record shows what the helper observed; it doesn't verify:
+
+- Audible's acceptance of a license request;
+- device security level or hardware attestation (for example L1);
+- whether the keys match the selected track;
+- where media came from;
+- decryption or playback, including Dolby Atmos.
+
+**Retention is up to you.** Files are small but accumulate; delete them when you no longer need them. Once the directory reaches 1024 entries the helper refuses to start sessions until you clear it or turn diagnostics off. (Concurrent helpers can each add one file past the limit.) The files contain no secrets, but they do show when the helper ran. Keep the directory private and out of backups you share.
+
 ## Protocol overview
 
 Each message is one UTF-8 JSON object per line, at most 1 MiB including the newline, in the form `{"version":1,"message":"...","data":{...}}`. Binary values are standard padded base64.
@@ -112,8 +203,39 @@ Each provider call has a 20-second timeout and is never retried. The helper does
 ## Known limitations
 
 - The Decrypt Labs adapter is based on an unofficial API reference. The PSSH encoding it sends, the cached-key formats, error behavior and actual entitlement are all unverified. See [the adapter notes](internal/decryptlabs/README.md).
-- The audible-rs `feat/widevine-helper` branch (tested at commit `ebc18c5`) preserves the complete PSSH box when the manifest supplies one, and refuses manifests with only raw initialization data. It has been tested with this helper only synthetically. The production helper, the real provider, Audible, media decryption and audible-rs's `.wvkey` key cache have not been verified together, so a real end-to-end test is still needed.
+- The audible-rs `feat/widevine-helper` branch preserves the complete PSSH box when the manifest supplies one, and refuses manifests with only raw initialization data.
+- The one live test (see [Test evidence](#test-evidence)) did not record which provider path was used and did not use audible-rs's built-in decryption. Each provider path, the built-in decrypt path and audible-rs's `.wvkey` key cache still need their own live checks.
 - There is no local CDM fallback and no automatic retry.
+
+## Test evidence
+
+Live and synthetic evidence are kept separate here. Neither alone establishes everything; the gaps are listed.
+
+### Live test
+
+One live test used audible-rs commit `85778fc5a2de761970fe024ea9d1ed7f07df5498` and this helper at commit `a787dfe8138bc99bf0e4031f332385c67a95a78f`, which predates the optional diagnostics:
+
+- An AAC download and a separate spatial-audio download both succeeded using the helper.
+- MediaInfo identified the spatial output as Dolby Digital Plus with Dolby Atmos (E-AC-3 JOC). The audio played, and a full software decode completed without error-level diagnostics.
+
+Limits of this evidence:
+
+- **Provider path unknown.** It was not recorded whether either download used provider-cached keys or a fresh license exchange, so neither path can be claimed as verified on its own. The diagnostics above exist to record this in future runs.
+- **Media capture unverified.** A common strong validator across the contributing media responses was not established. Downloading media and validating byte ranges are audible-rs's job, not this helper's.
+- **Not audible-rs's decryption.** The playable M4B was produced by a separate key-pipe remux tool, not by audible-rs's built-in decrypt path. That remux added no chapters or cover art.
+- **Atmos rendering untested.** Immersive Dolby Atmos playback was not tested on an Atmos-capable receiver.
+- The test doesn't verify the device security level or hardware attestation.
+
+### Synthetic tests
+
+- **This repository:** the Go test suite runs the real helper entry point in a subprocess, using an in-memory fake provider and generated values only. This includes the diagnostics tests described under Development.
+- **Cross-process with audible-rs:** a private harness, not part of either repository, runs 23 cross-process tests: audible-rs `85778fc` against a Go test build of this helper, with a loopback stand-in for Audible and an in-memory provider. It passed 23 of 23 with the helper at `a787dfe`. With the optional diagnostics change applied, it passed 23 of 23 again, both with diagnostics off and with diagnostics enabled.
+  - In the enabled run, `WIDEVINE_HELPER_DIAGNOSTICS_DIR` was set only in the test process environment. It reached the helper through audible-rs's bridge and its `sh -c` launch.
+  - Each of the 17 helper processes wrote one schema-valid file, and 16 were complete.
+  - The exception was the simulated Audible denial: the bridge stopped that helper after `license_request_sent`.
+  - In the successful sessions the bridge waited for the helper to exit normally, so `result_sent` and `session_end` were recorded.
+
+  See the [design notes](docs/design.md) for the earlier 19-test version.
 
 ## Development
 
@@ -132,7 +254,30 @@ python3 -m unittest discover -s tests -v   # repository checks
 python3 scripts/check_repo.py
 ```
 
+CI also runs these, which need network access to fetch the tools (versions are pinned in the workflows):
+
+```sh
+golangci-lint run ./...                      # configured in .golangci.yml
+govulncheck ./...                            # Go vulnerability database
+gitleaks git --redact --log-opts=--all .     # secret scan of all commits
+```
+
+`govulncheck` reports vulnerabilities for the Go version you build with, including the standard library. Build releases with the newest patch of Go 1.26 or later. `.gitleaks.toml` allowlists only specific synthetic test values; never add a real credential to it.
+
 The command tests run the real entry point in a subprocess with a fake provider that exists only in `_test.go` files. The production binary contains no fake-provider path.
+
+The diagnostics tests generate disposable random values for every sensitive item:
+
+- the API key and certificate;
+- the PSSH box and ASIN;
+- the challenge, license response and session ID;
+- the KID and content key;
+- a signed URL;
+- provider text.
+
+The fake provider echoes these into unknown response fields, error bodies and headers, including the content key ahead of the response that delivers it. The tests then check that none of the values appears in diagnostic files, their names or stderr, in several encodings. Protocol frames are checked separately, because keys legitimately appear there.
+
+These tests and the fixed allowlist reduce the risk of a leak. They can't prove that no encoding or future code path could leak a secret.
 
 On Linux with libseccomp installed, `python3 -B scripts/socket_deny_exec.py` runs a command with selected socket system calls denied, as an extra guard against accidental network use. It only verifies that opening a new IPv4 socket fails, and it is not a complete sandbox: inherited sockets and io_uring are not covered.
 

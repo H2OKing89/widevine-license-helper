@@ -1,4 +1,4 @@
-> **Unverified interoperability:** This adapter has only been tested with synthetic fixtures. Actual provider behavior and audible-rs bridge interoperability have not been established.
+> **Mostly unverified:** Apart from one live test through audible-rs, this adapter has only been tested with synthetic fixtures. That live test did not record whether the provider returned cached keys or a challenge, so neither response format has been individually confirmed against the service. See the main README's Test evidence section.
 
 # Decrypt Labs adapter
 

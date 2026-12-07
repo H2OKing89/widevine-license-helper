@@ -47,7 +47,8 @@ func smokeCheck(c *child, handshake, shutdown time.Duration) error {
 }
 func TestProductionBinaryHandshake(t *testing.T) {
 	exe := filepath.Join(t.TempDir(), "helper")
-	build := exec.Command(filepath.Join(runtime.GOROOT(), "bin", "go"), "build", "-buildvcs=false", "-o", exe, ".")
+	// Build with the toolchain that built this test binary, which runs in place.
+	build := exec.Command(filepath.Join(runtime.GOROOT(), "bin", "go"), "build", "-buildvcs=false", "-o", exe, ".") //nolint:staticcheck // SA1019: same-toolchain build on this machine is intended
 	build.Env = append(os.Environ(), "GOFLAGS=")
 	if b, e := build.CombinedOutput(); e != nil {
 		t.Fatalf("production build: %v %s", e, b)

@@ -57,6 +57,8 @@ type Adapter struct {
 	mu      sync.Mutex
 	busy    bool
 	started bool
+	// lastStatus is the most recent non-200 provider HTTP status, or 0.
+	lastStatus int
 }
 type session struct{ initData, challenge, id string }
 
@@ -247,12 +249,14 @@ func (a *Adapter) post(ctx context.Context, path string, body any, out any) erro
 	req.GetBody = nil
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("decrypt-labs-api-key", a.config.APIKey)
+	a.setLastStatus(0)
 	resp, err := a.client.Do(req)
 	if err != nil {
 		return ErrUnavailable
 	}
-	defer resp.Body.Close()
+	defer func() { _ = resp.Body.Close() }() // response is read fully or discarded
 	if resp.StatusCode != http.StatusOK {
+		a.setLastStatus(resp.StatusCode)
 		return statusError(resp.StatusCode)
 	}
 	b, err := io.ReadAll(io.LimitReader(resp.Body, maxResponseBytes+1))
@@ -264,6 +268,13 @@ func (a *Adapter) post(ctx context.Context, path string, body any, out any) erro
 	}
 	return nil
 }
+
+func (a *Adapter) setLastStatus(status int) { a.mu.Lock(); a.lastStatus = status; a.mu.Unlock() }
+
+// LastHTTPStatus returns the numeric HTTP status of the most recent provider
+// call if it was not 200, and 0 after a 200 response, a transport failure or
+// before any call. Returned errors stay the fixed sentinels above.
+func (a *Adapter) LastHTTPStatus() int { a.mu.Lock(); defer a.mu.Unlock(); return a.lastStatus }
 
 // statusError classifies a non-200 provider status. Only 401, which
 // specifically identifies missing or invalid credentials, points at helper

@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"errors"
+	"io"
 	"strings"
 	"testing"
 )
@@ -139,5 +140,29 @@ func TestWriteBoundedErrors(t *testing.T) {
 				t.Fatal("writer used output after terminal error")
 			}
 		})
+	}
+}
+
+func TestValidateMatchesWriteObjectWithoutWriting(t *testing.T) {
+	var out bytes.Buffer
+	w := NewWriter(&out)
+	for _, tc := range []struct {
+		value any
+		want  error
+	}{
+		{map[string]string{"a": "b"}, nil},
+		{map[string]string{"a": strings.Repeat("x", MaxLineBytes)}, ErrTooLong},
+		{[]int{1}, ErrInvalid},
+		{func() {}, ErrInvalid},
+	} {
+		if err := w.Validate(tc.value); err != tc.want {
+			t.Fatalf("Validate(%T) = %v, want %v", tc.value, err, tc.want)
+		}
+		if out.Len() != 0 {
+			t.Fatal("Validate wrote output")
+		}
+		if err := NewWriter(io.Discard).WriteObject(tc.value); err != tc.want {
+			t.Fatalf("WriteObject(%T) = %v, want %v", tc.value, err, tc.want)
+		}
 	}
 }

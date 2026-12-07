@@ -383,3 +383,39 @@ func TestAPIKeyControlCharactersAreConfigurationErrors(t *testing.T) {
 		t.Fatalf("valid api key rejected: %v", err)
 	}
 }
+
+func TestLastHTTPStatusIsNumericAndOnlyForNon200(t *testing.T) {
+	for _, status := range []int{http.StatusUnauthorized, http.StatusForbidden, http.StatusTooManyRequests, http.StatusInternalServerError} {
+		a, err := New(Config{APIKey: "synthetic", Scheme: "ChromeCDM"}, roundTrip(func(*http.Request) (*http.Response, error) {
+			return response(status, `{"message":"failed","detail":"synthetic provider text"}`), nil
+		}))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if a.LastHTTPStatus() != 0 {
+			t.Fatal("status before any call")
+		}
+		if _, err = a.Start(context.Background(), pssh); err == nil {
+			t.Fatal("non-200 accepted")
+		}
+		if got := a.LastHTTPStatus(); got != status {
+			t.Errorf("status %d recorded as %d", status, got)
+		}
+	}
+	a, _ := fixture(t, `{"message":"success","message_type":"cached-keys","cached_keys":[{"kid":"`+kid+`","key":"`+key+`"}]}`)
+	if _, err := a.Start(context.Background(), pssh); err != nil {
+		t.Fatal(err)
+	}
+	if a.LastHTTPStatus() != 0 {
+		t.Fatal("200 recorded as a failure status")
+	}
+	failing, err := New(Config{APIKey: "synthetic", Scheme: "ChromeCDM"}, roundTrip(func(*http.Request) (*http.Response, error) {
+		return nil, errors.New("synthetic transport failure")
+	}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = failing.Start(context.Background(), pssh); err != ErrUnavailable || failing.LastHTTPStatus() != 0 {
+		t.Fatalf("transport failure: %v status %d", err, failing.LastHTTPStatus())
+	}
+}

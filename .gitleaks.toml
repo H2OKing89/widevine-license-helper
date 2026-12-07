@@ -1,0 +1,16 @@
+# gitleaks configuration: the default rules plus one narrow allowlist.
+#
+# Only add an entry for a synthetic test value that is already public in this
+# repository. Each entry must name the rule, the file and the exact value, so
+# nothing else in that file (or that value anywhere else) is exempted.
+
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "Synthetic sequential test key used for the conflicting-duplicate-KID case"
+targetRules = ["generic-api-key"]
+condition = "AND"
+regexTarget = "secret"
+paths = ['''^internal/decryptlabs/adapter_test\.go$''']
+regexes = ['''^00112233445566778899aabbccddeeff$''']
