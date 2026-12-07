@@ -815,7 +815,7 @@ func TestDiagnosticWriteFailureMidSessionKeepsProtocol(t *testing.T) {
 			return newDiagSink(w, nil), nil
 		}
 		var out strings.Builder
-		code := runWithDeps(strings.NewReader(input), &out, true, sessionDeps{providerTransport: providerTransport, openDiagnostics: openDiagnosticSink})
+		code := runSession(strings.NewReader(input), &out, options{supported: true, providerTransport: providerTransport, openDiagnostics: openDiagnosticSink})
 		return out.String(), code, w
 	}
 	want, wantCode, _ := transcript(-1)
@@ -843,7 +843,7 @@ func TestDiagHelperProcess(t *testing.T) {
 	if os.Getenv("DIAG_TEST_PROCESS") != "1" {
 		return
 	}
-	os.Exit(runWithDeps(os.Stdin, os.Stdout, true, sessionDeps{providerTransport: installDiagProvider()}))
+	os.Exit(runSession(os.Stdin, os.Stdout, options{supported: true, providerTransport: installDiagProvider()}))
 }
 
 type timeoutError struct{ msg string }

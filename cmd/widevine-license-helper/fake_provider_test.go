@@ -9,7 +9,6 @@ import (
 	"io"
 	"net/http"
 	"os"
-	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -148,5 +147,5 @@ func TestHelperProcess(t *testing.T) {
 	if os.Getenv("HELPER_TEST_PROCESS") != "1" {
 		return
 	}
-	os.Exit(runWithDeps(os.Stdin, os.Stdout, runtime.GOOS == "linux", sessionDeps{providerTransport: installFakeProvider()}))
+	os.Exit(runSession(os.Stdin, os.Stdout, options{supported: configSupported, providerTransport: installFakeProvider()}))
 }
