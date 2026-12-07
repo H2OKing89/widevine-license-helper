@@ -126,9 +126,6 @@ func newDiagSink(w io.Writer, c io.Closer) *diagSink {
 	return &diagSink{w: w, c: c, start: time.Now(), timeout: diagWriteTimeout}
 }
 
-// openDiagnosticSink is replaced only by in-process tests.
-var openDiagnosticSink = openDiagnostics
-
 var errDiagnostics = errors.New("diagnostics unavailable")
 
 // openDiagnostics returns nil, nil when diagnostics are disabled (variable

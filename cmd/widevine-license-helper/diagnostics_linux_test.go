@@ -801,23 +801,21 @@ func TestDiagnosticWriteFailureMidSessionKeepsProtocol(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Setenv("WIDEVINE_HELPER_CONFIG", cfg)
-	oldTransport, oldOpen := providerTransport, openDiagnosticSink
-	defer func() { providerTransport, openDiagnosticSink = oldTransport, oldOpen }()
-	providerTransport = roundTripFunc(func(r *http.Request) (*http.Response, error) {
+	providerTransport := roundTripFunc(func(r *http.Request) (*http.Response, error) {
 		body := fmt.Sprintf(`{"message":"success","message_type":"cached-keys","cached_keys":[{"kid":%q,"key":%q}]}`, f.kidHex, f.keyHex)
 		return &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader(body)), Header: make(http.Header)}, nil
 	})
 	input := checkLine + "\n" + f.startLine() + "\n"
 	transcript := func(ok int) (string, int, *failAfterWriter) {
 		w := &failAfterWriter{ok: ok}
-		openDiagnosticSink = func(dir string) (*diagSink, error) {
+		openDiagnosticSink := func(dir string) (*diagSink, error) {
 			if ok < 0 {
 				return nil, nil
 			}
 			return newDiagSink(w, nil), nil
 		}
 		var out strings.Builder
-		code := run(strings.NewReader(input), &out)
+		code := runWithDeps(strings.NewReader(input), &out, true, sessionDeps{providerTransport: providerTransport, openDiagnostics: openDiagnosticSink})
 		return out.String(), code, w
 	}
 	want, wantCode, _ := transcript(-1)
@@ -839,14 +837,13 @@ func TestDiagnosticWriteFailureMidSessionKeepsProtocol(t *testing.T) {
 	}
 }
 
-// TestDiagHelperProcess runs the real entry point with an in-memory provider
-// that embeds the fixture's synthetic secrets in every reply it can.
+// TestDiagHelperProcess runs a session with an in-memory provider that embeds
+// the fixture's synthetic secrets in every reply it can.
 func TestDiagHelperProcess(t *testing.T) {
 	if os.Getenv("DIAG_TEST_PROCESS") != "1" {
 		return
 	}
-	installDiagProvider()
-	main()
+	os.Exit(runWithDeps(os.Stdin, os.Stdout, true, sessionDeps{providerTransport: installDiagProvider()}))
 }
 
 type timeoutError struct{ msg string }
@@ -855,13 +852,13 @@ func (e timeoutError) Error() string   { return e.msg }
 func (e timeoutError) Timeout() bool   { return true }
 func (e timeoutError) Temporary() bool { return true }
 
-func installDiagProvider() {
+func installDiagProvider() http.RoundTripper {
 	env := os.Getenv
 	scenario := env("DIAG_SCENARIO")
 	echo := fmt.Sprintf("%s %s key=%s kid=%s %s", env("DIAG_CANARY"), env("DIAG_SIGNED_URL"), env("DIAG_KEY_HEX"), env("DIAG_KID_HEX"), base64.StdEncoding.EncodeToString(mustHex(env("DIAG_KEY_HEX"))))
 	pair := fmt.Sprintf(`{"kid":%q,"key":%q,"note":%q}`, env("DIAG_KID_HEX"), env("DIAG_KEY_HEX"), echo)
 	calls := 0
-	providerTransport = roundTripFunc(func(r *http.Request) (*http.Response, error) {
+	return roundTripFunc(func(r *http.Request) (*http.Response, error) {
 		calls++
 		if f, err := os.OpenFile(env("DIAG_CALLS"), os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0600); err == nil {
 			fmt.Fprintln(f, r.URL.Path)

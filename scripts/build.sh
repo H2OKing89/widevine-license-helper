@@ -10,7 +10,8 @@
 #   BUILDINFO.txt                   source revision, toolchain, the binary's
 #                                   SHA-256 and `go version -m` output
 #
-# --verify exits 0 only if all of these hold, and 1 otherwise:
+# --verify exits 0 only if all of these hold, 1 if any fails to, and 2 for a
+# usage error or a missing required tool (flock):
 # - the three outputs are regular files;
 # - the .sha256 file is exactly the line this script writes for the binary's
 #   actual SHA-256, and BUILDINFO.txt has exactly one binary_sha256 line,
@@ -120,7 +121,12 @@ if [ "$#" -gt 1 ]; then
     usage
 fi
 
-ROOT=$(cd "$(dirname "$0")/.." && pwd -P)
+# Preserve trailing newlines in physical paths: command substitution removes
+# them unless a non-newline sentinel follows the command's output.
+SCRIPT_DIR=$(dirname -- "$0" && printf '.')
+SCRIPT_DIR=${SCRIPT_DIR%$'\n'.}
+ROOT=$(cd "$SCRIPT_DIR/.." && pwd -P && printf '.')
+ROOT=${ROOT%$'\n'.}
 
 stdin_sha256() {
     if command -v sha256sum >/dev/null; then
@@ -143,8 +149,12 @@ verify() {
     fi
     command -v flock >/dev/null || refuse "util-linux 'flock' is required"
     # Shared lock until every check is done: a publication by this script
-    # can't start or be in progress while the set is read.
-    exec 8<"$dir"
+    # can't start or be in progress while the set is read. A directory that
+    # can't be opened (permissions) is incomplete, not a silent errexit.
+    if ! exec 8<"$dir"; then
+        echo "incomplete: cannot open $dir for the publication lock" >&2
+        return 1
+    fi
     if ! flock -s -w 600 8; then
         echo "incomplete: timed out waiting for the publication lock on $dir" >&2
         return 1
@@ -189,6 +199,8 @@ verify() {
 }
 
 if [ "$mode" = verify ]; then
+    # A second flag isn't a directory to check; show usage, as build mode does.
+    case ${1:-} in -*) usage ;; esac
     verify "${1:-$ROOT/dist}"
     exit $?
 fi
@@ -196,20 +208,23 @@ fi
 # physical_path PATH: the absolute path PATH would have once created, with
 # symlinks in its existing part resolved. Creates nothing.
 physical_path() {
-    local path=$1 existing rest=""
+    local path=$1 existing rest="" base dir physical
     case $path in /*) ;; *) path=$PWD/$path ;; esac
     existing=$path
     while [ ! -d "$existing" ]; do
         if [ -e "$existing" ] || [ -L "$existing" ]; then
             refuse "$existing exists and is not a directory"
         fi
-        local base
-        base=$(basename "$existing")
+        base=$(basename -- "$existing" && printf '.') || return 1
+        base=${base%$'\n'.}
         case $base in .|..) refuse "'.' and '..' are not allowed in a directory to be created: $1" ;; esac
         rest=/$base$rest
-        existing=$(dirname "$existing")
+        dir=$(dirname -- "$existing" && printf '.') || return 1
+        existing=${dir%$'\n'.}
     done
-    printf '%s%s\n' "$(cd "$existing" && pwd -P)" "$rest"
+    physical=$(cd "$existing" && pwd -P && printf '.') || return 1
+    physical=${physical%$'\n'.}
+    printf '%s%s' "$physical" "$rest"
 }
 
 # under_build PATH: PATH (physical) is build/ or inside it. Both the lexical
@@ -245,7 +260,7 @@ build_inputs() {
 }
 
 # source_state OUT [STAGE]: sets SRC_HEAD (commit or unknown), SRC_STATUS
-# (clean, dirty or unknown), SRC_LIST (the lines that count) and, when the
+# (clean, dirty or unknown), SRC_LIST (the encoded records that count) and, when the
 # status is unknown, SRC_REASON. Ignored are only this script's untracked
 # outputs in OUT and files inside STAGE, the staging directory this run
 # created; tracked files there count like any other source. Each build input
@@ -254,13 +269,22 @@ build_inputs() {
 # whose raw bytes differ from its HEAD blob counts as a change. Index entries marked assume-unchanged or skip-worktree make the
 # status unknown, because git status doesn't check their contents.
 source_state() {
-    local out=$1 stage=${2:-} top raw line prefix="" in_repo=0 list="" inputs input rel meta path i
-    local -a rels=() hashes=()
+    local out=$1 stage=${2:-} top raw line source prefix="" in_repo=0 list="" inputs input rel meta path i
+    local -a rels=() hashes=() entries=()
     local -A head_blob=()
     SRC_HEAD=unknown SRC_STATUS=unknown SRC_LIST="" SRC_REASON="could not read the source status"
-    top=$(git -C "$ROOT" rev-parse --show-toplevel 2>/dev/null) || return 0
+    # A sentinel keeps command substitution from stripping newlines that are
+    # part of the repository path. Remove only the command's final newline.
+    top=$(git -C "$ROOT" rev-parse --show-toplevel 2>/dev/null && printf '.') || return 0
+    top=${top%.}; top=${top%$'\n'}
     SRC_HEAD=$(git -C "$ROOT" rev-parse --verify -q HEAD) || { SRC_HEAD=unknown; return 0; }
-    top=$(cd "$top" && pwd -P)
+    top=$(cd "$top" && pwd -P && printf '.') || return 0
+    top=${top%.}; top=${top%$'\n'}
+    # build_inputs currently emits newline-delimited paths; it cannot safely
+    # describe paths beneath a root that itself contains a newline.
+    case $ROOT$top in
+        *$'\n'*) SRC_REASON="source path contains a newline, so build inputs cannot be compared safely"; return 0 ;;
+    esac
     # Lowercase tags are assume-unchanged entries, S and s skip-worktree ones.
     raw=$(git -C "$top" ls-files -v) || return 0
     while IFS= read -r line; do
@@ -273,19 +297,27 @@ source_state() {
     # --no-optional-locks: don't refresh (rewrite) the index while reading it.
     # fsmonitor and the untracked cache are bypassed; cached stat data is
     # still trusted here, and eol normalization and clean filters still apply,
-# which is why build inputs are also compared by their raw bytes below.
-    raw=$(git --no-optional-locks -c core.fsmonitor=false -c core.untrackedCache=false -C "$ROOT" \
-        status --porcelain=v1 --untracked-files=all) || return 0
+    # which is why build inputs are also compared by their raw bytes below.
+    # -z: paths come unquoted and NUL-terminated, whatever characters they
+    # contain, so they can be matched against the destination's path.
+    mapfile -d '' -t entries < <(git --no-optional-locks -c core.fsmonitor=false -c core.untrackedCache=false -C "$ROOT" \
+        status --porcelain=v1 -z --untracked-files=all)
+    wait "$!" || return 0
     case $out in
         "$top") in_repo=1 ;;
         "$top"/*) in_repo=1; prefix=${out#"$top/"}/ ;;
     esac
-    while IFS= read -r line; do
+    for ((i = 0; i < ${#entries[@]}; i++)); do
+        line=${entries[$i]}
+        # A rename or copy entry is followed by its source path. Keep it as
+        # a separate field; both paths may themselves contain newlines.
+        source=""
+        case ${line:0:2} in
+            *[RC]*) i=$((i + 1)); source=${entries[$i]:-} ;;
+        esac
         [ -n "$line" ] || continue
-        # Paths with unusual characters are quoted by git and so never match
-        # here; they count as changes, which errs towards -dirty. Other
-        # staging directories (concurrent or earlier runs, or not this
-        # script's at all) count too.
+        # Other staging directories (concurrent or earlier runs, or not this
+        # script's at all) count.
         if [ "$in_repo" -eq 1 ] && [ "${line:0:3}" = "?? " ]; then
             case ${line:3} in
                 "$prefix$NAME"|"$prefix$NAME.sha256"|"${prefix}BUILDINFO.txt") continue ;;
@@ -294,15 +326,18 @@ source_state() {
                 case ${line:3} in "$prefix$stage"/*) continue ;; esac
             fi
         fi
-        list+="$line"$'\n'
-    done <<< "$raw"
+        # Length-prefix each field, since a filename can contain newlines and
+        # look like another status record (or contain the rename separator).
+        list+="S${#line}:$line"
+        if [ -n "$source" ]; then list+="R${#source}:$source"; fi
+    done
     # Ignored files don't appear above, but the build may still use them.
     inputs=$(build_inputs) || return 0
     while IFS= read -r input; do
         [ -n "$input" ] || continue
         case $input in
             "$top"/*) rels+=("${input#"$top/"}") ;;
-            *) list+="!! $input (outside the repository)"$'\n' ;;
+            *) list+="O${#input}:$input" ;;
         esac
     done <<< "$inputs"
     if [ "${#rels[@]}" -gt 0 ]; then
@@ -320,11 +355,11 @@ source_state() {
         for i in "${!rels[@]}"; do
             rel=${rels[$i]}
             if [ -z "${head_blob[$rel]:-}" ]; then
-                list+="!! $rel (not in HEAD)"$'\n'
+                list+="N${#rel}:$rel"
             elif [ "${hashes[$i]:-}" != "${head_blob[$rel]}" ]; then
                 # The current blob is included, so a further edit during the
                 # build changes the list and makes the revision unknown.
-                list+="!M $rel ${hashes[$i]} (contents differ from HEAD)"$'\n'
+                list+="M${#rel}:$rel${hashes[$i]}"
             fi
         done
     fi
@@ -338,12 +373,14 @@ source_state() {
 
 BUILD_REAL=""
 if [ -d "$ROOT/build" ]; then
-    BUILD_REAL=$(cd "$ROOT/build" && pwd -P)
+    BUILD_REAL=$(cd "$ROOT/build" && pwd -P && printf '.')
+    BUILD_REAL=${BUILD_REAL%$'\n'.}
 fi
 
 OUT_ARG=${1:-$ROOT/dist}
 case $OUT_ARG in -*) usage ;; esac
-OUT=$(physical_path "$OUT_ARG")
+OUT=$(physical_path "$OUT_ARG" && printf '.')
+OUT=${OUT%.}
 if under_build "$OUT"; then
     refuse "$OUT_ARG is inside build/; choose another directory"
 fi
@@ -358,7 +395,8 @@ BEFORE_HEAD=$SRC_HEAD BEFORE_STATUS=$SRC_STATUS BEFORE_LIST=$SRC_LIST BEFORE_REA
 
 mkdir -p "$OUT"
 # Re-resolve after creation in case anything changed underneath.
-OUT=$(cd "$OUT" && pwd -P)
+OUT=$(cd "$OUT" && pwd -P && printf '.')
+OUT=${OUT%$'\n'.}
 if under_build "$OUT"; then
     refuse "$OUT_ARG is inside build/; choose another directory"
 fi
@@ -480,7 +518,9 @@ rm -f "$STAGE/.probe" "$STAGE/.probe-moved"
 chmod 0755 "$STAGE/$NAME"
 
 # With an exact toolchain such as go1.26.11, make sure that is what built it.
-built=$(go version "$STAGE/$NAME" | awk '{print $2}')
+# Run from the staging directory so the name printed before the version has
+# no spaces, whatever the destination's path.
+built=$(cd "$STAGE" && go version "$NAME" | awk '{print $2}')
 case "$GOTOOLCHAIN" in
     go[0-9]*.*)
         want=${GOTOOLCHAIN%%+*}

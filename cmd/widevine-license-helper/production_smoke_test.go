@@ -6,6 +6,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"strings"
 	"testing"
 	"time"
 )
@@ -58,6 +59,38 @@ func TestProductionBinaryHandshake(t *testing.T) {
 	c := newCommandChild(t, cmd)
 	if err := smokeCheck(c, 5*time.Second, 5*time.Second); err != nil {
 		t.Fatal(err)
+	}
+	if runtime.GOOS != "linux" {
+		return
+	}
+	// Exercise the real entry point beyond the handshake, including diagnostics
+	// and configuration failure, without sending a request to a provider.
+	dir := filepath.Join(t.TempDir(), "diagnostics")
+	if err := os.Mkdir(dir, 0700); err != nil {
+		t.Fatal(err)
+	}
+	cmd = exec.Command(exe)
+	cmd.Env = append(os.Environ(), "WIDEVINE_HELPER_CONFIG="+filepath.Join(dir, "missing"), "WIDEVINE_HELPER_DIAGNOSTICS_DIR="+dir)
+	c = newCommandChild(t, cmd)
+	r := c.exchange(t, `{"version":1,"message":"check","data":{"api":"widevine"}}`)
+	if r["message"] != "check_ok" {
+		t.Fatalf("unexpected check response: %v", r)
+	}
+	r = c.exchange(t, startLine())
+	if r["message"] != "error" || r["error_code"] != "helper_configuration_error" {
+		t.Fatalf("unexpected start response: %v", r)
+	}
+	result := c.shutdown(5 * time.Second)
+	if result.timedOut || result.waitErr == nil || len(result.output) != 0 || result.readErr != nil || c.err.HasOutput() {
+		t.Fatalf("unexpected shutdown: %+v stderr=%q", result, c.err.String())
+	}
+	entries, err := os.ReadDir(dir)
+	if err != nil || len(entries) != 1 {
+		t.Fatalf("diagnostic files: %v, %v", entries, err)
+	}
+	log, err := os.ReadFile(filepath.Join(dir, entries[0].Name()))
+	if err != nil || !strings.Contains(string(log), `"event":"start_received"`) || !strings.Contains(string(log), `"error":"helper_configuration_error"`) {
+		t.Fatalf("diagnostics: %s, %v", log, err)
 	}
 }
 func TestSafeBufferConcurrentAccess(t *testing.T) {

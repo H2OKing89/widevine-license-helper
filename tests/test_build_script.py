@@ -265,6 +265,48 @@ class BuildScript(unittest.TestCase):
 
     # --- basic build ---------------------------------------------------------------
 
+    def test_script_directory_ending_in_newline_resolves_root(self):
+        root = self.tmp / 'script-root'
+        script_dir = root / 'scripts\n'
+        script_dir.mkdir(parents=True)
+        script = script_dir / 'build.sh'
+        shutil.copy2(SCRIPT, script)
+        result = subprocess.run(['bash', str(script), '--verify'], cwd=ROOT,
+                                env=offline_env(), capture_output=True, timeout=600)
+        self.assertEqual(result.returncode, 1)
+        self.assertIn(f'incomplete: {root}/dist is not a directory'.encode(), result.stderr)
+
+    def test_newline_paths_do_not_publish_to_a_sibling(self):
+        sibling = self.tmp / 'destination'
+        sibling.mkdir()
+        for name in OUTPUTS:
+            (sibling / name).write_bytes(SENTINEL)
+        before = {name: ((sibling / name).read_bytes(), os.lstat(sibling / name).st_ino)
+                  for name in OUTPUTS}
+
+        # The destination's trailing newline must survive both resolution and
+        # re-resolution; --force must not replace entries in its sibling.
+        requested = self.tmp / 'destination\n'
+        requested.mkdir()
+        result = self.run_script('--force', str(requested))
+        self.assertEqual(result.returncode, 0, result.stderr.decode(errors='replace'))
+        self.assert_complete_build(requested)
+        self.assert_set_unchanged(sibling, before)
+
+        # Resolve a symlink whose target ends in a newline, too.
+        alias = self.tmp / 'alias'
+        alias.symlink_to(requested, target_is_directory=True)
+        result = self.run_script('--force', str(alias))
+        self.assertEqual(result.returncode, 0, result.stderr.decode(errors='replace'))
+        self.assert_complete_build(requested)
+        self.assert_set_unchanged(sibling, before)
+
+        # basename and dirname must also preserve newlines for a path to create.
+        nested = self.tmp / 'new parent\n' / 'child\n'
+        result = self.run_script(str(nested))
+        self.assertEqual(result.returncode, 0, result.stderr.decode(errors='replace'))
+        self.assert_complete_build(nested)
+
     def test_build_records_hash_and_toolchain_and_is_reproducible(self):
         first = self.run_script(str(self.out))
         self.assertEqual(first.returncode, 0, first.stderr.decode(errors='replace'))
@@ -377,6 +419,40 @@ class BuildScript(unittest.TestCase):
         proc.stdout.close()
         self.assertEqual(proc.returncode, 0, err.decode(errors='replace'))
         self.assertIn(b'complete:', out)
+
+    def test_verify_rejects_an_option_where_the_directory_belongs(self):
+        synthetic_set(self.out, b'synthetic binary\n')
+        for option in ('--force', '-x', '--verify'):
+            with self.subTest(option=option):
+                result = self.run_script('--verify', option)
+                self.assertEqual(result.returncode, 2, result.stderr.decode(errors='replace'))
+                self.assertIn(b'usage:', result.stderr)
+                self.assertNotIn(b'incomplete', result.stderr)
+        self.assertEqual(self.verify(self.out).returncode, 0)   # positive control
+
+    @unittest.skipIf(os.geteuid() == 0, 'root can open any directory')
+    def test_verify_reports_a_directory_it_cannot_open_as_incomplete(self):
+        synthetic_set(self.out, b'synthetic binary\n')
+        self.out.chmod(0o300)   # a directory, but not readable for the lock
+        self.addCleanup(self.out.chmod, 0o700)
+        result = self.verify(self.out)
+        self.assertEqual(result.returncode, 1, result.stderr.decode(errors='replace'))
+        self.assertIn(b'incomplete: cannot open', result.stderr)
+
+    def test_verify_without_flock_is_refused_with_status_2(self):
+        synthetic_set(self.out, b'synthetic binary\n')
+        tools = self.tmp / 'tools-without-flock'
+        tools.mkdir()
+        for directory in os.environ.get('PATH', '').split(os.pathsep):
+            if not os.path.isdir(directory):
+                continue
+            for entry in os.listdir(directory):
+                link = tools / entry
+                if entry != 'flock' and not os.path.lexists(link):
+                    os.symlink(os.path.join(directory, entry), link)
+        result = self.run_script('--verify', str(self.out), env=offline_env(PATH=str(tools)))
+        self.assertEqual(result.returncode, 2, result.stderr.decode(errors='replace'))
+        self.assertIn(b"refusing: util-linux 'flock' is required", result.stderr)
 
     # --- existing outputs ----------------------------------------------------------
 
@@ -1084,6 +1160,24 @@ class BuildScript(unittest.TestCase):
         self.assertEqual(commit, 'unknown')
         self.assertIn(b'could not read the source status', stderr)
 
+    def test_a_failed_status_read_makes_the_commit_unknown(self):
+        repo = make_fixture(self.tmp / 'repo')
+        script = repo / 'scripts' / 'build.sh'
+        out = self.tmp / 'out'
+        clean, _ = self.fixture_commit(script, str(out))
+        self.assertRegex(clean, r'^[0-9a-f]{40}$')                       # positive control
+        # Fail only this script's own status read (its --untracked-files=all
+        # call), not the git calls the Go toolchain makes, and emit a partial,
+        # well-formed entry first: the entries read before the failure must not
+        # be taken as a status. Other git subcommands run normally.
+        env = self.wrapped_env('git', '''\
+            for a; do [ "$a" = --untracked-files=all ] && { printf '?? partial\\0'; exit 1; }; done
+            exec "$REAL_GIT" "$@"
+            ''', env=offline_env(**ISOLATED_GIT), REAL_GIT=shutil.which('git') or 'git')
+        commit, stderr = self.fixture_commit(script, '--force', str(out), env=env)
+        self.assertEqual(commit, 'unknown')
+        self.assertIn(b'could not read the source status', stderr)
+
     def test_source_change_during_the_build_is_recorded_as_unknown(self):
         repo = make_fixture(self.tmp / 'repo')
         script = repo / 'scripts' / 'build.sh'
@@ -1103,6 +1197,55 @@ class BuildScript(unittest.TestCase):
                 self.assertIn(b'source changed during the build', stderr)
                 if what != 'edit':
                     fixture_git(repo, 'checkout', '-q', '--', '.')
+
+    def test_source_root_with_newline_records_unknown(self):
+        # The Go toolchain currently rejects package paths containing a newline.
+        # Use a synthetic build result so the provenance check itself is tested.
+        control = make_fixture(self.tmp / 'control')
+        control_out = self.tmp / 'control-out'
+        self.fixture_commit(control / 'scripts' / 'build.sh', str(control_out))
+        env = self.wrapped_env('go', '''\
+            if [ "$1" = build ]; then
+                while [ "$#" -gt 0 ]; do
+                    if [ "$1" = -o ]; then cp "$FAKE_BINARY" "$2"; exit $?; fi
+                    shift
+                done
+                exit 1
+            fi
+            exec "$REAL_GO" "$@"
+            ''', env=offline_env(**ISOLATED_GIT), REAL_GO=shutil.which('go') or 'go',
+                               FAKE_BINARY=str(control_out / NAME))
+        for dirname in ('repo\nname', 'repo\n'):
+            with self.subTest(dirname=repr(dirname)):
+                repo = make_fixture(self.tmp / dirname)
+                script = repo / 'scripts' / 'build.sh'
+                out = self.tmp / ('out-' + str(len(dirname)))
+                commit, stderr = self.fixture_commit(script, str(out), env=env)
+                self.assertEqual(commit, 'unknown')
+                self.assertIn(b'source path contains a newline', stderr)
+
+    def test_status_paths_with_newlines_cannot_hide_a_change(self):
+        repo = make_fixture(self.tmp / 'repo')
+        script = repo / 'scripts' / 'build.sh'
+        (repo / 'a').write_text('first\n', encoding='utf-8')
+        (repo / 'b').write_text('second\n', encoding='utf-8')
+        out = self.tmp / 'out'
+        initial, _ = self.fixture_commit(script, str(out))
+        self.assertTrue(initial.endswith('-dirty'))
+
+        # These two different status streams became identical when NUL
+        # delimiters were replaced by newlines: "?? a\n?? b\n".
+        env = self.wrapped_env('go', '''\
+            if [ "$1" = build ]; then
+                rm -- "$EDIT_REPO/a" "$EDIT_REPO/b"
+                printf x > "$COLLIDING_FILE"
+            fi
+            exec "$REAL_GO" "$@"
+            ''', env=offline_env(**ISOLATED_GIT), REAL_GO=shutil.which('go') or 'go',
+                               EDIT_REPO=str(repo), COLLIDING_FILE=str(repo / 'a\n?? b'))
+        commit, stderr = self.fixture_commit(script, '--force', str(out), env=env)
+        self.assertEqual(commit, 'unknown')
+        self.assertIn(b'source changed during the build', stderr)
 
     # --- protected build/ directory -------------------------------------------------
 
@@ -1139,6 +1282,37 @@ class BuildScript(unittest.TestCase):
         result = self.run_script(str(nested))
         self.assertEqual(result.returncode, 0, result.stderr.decode(errors='replace'))
         self.assert_complete_build(nested)
+
+    def test_destination_paths_with_spaces_build_and_verify(self):
+        out = self.tmp / 'my builds' / 'out: go1.0 x'
+        result = self.run_script(str(out))
+        self.assertEqual(result.returncode, 0, result.stderr.decode(errors='replace'))
+        self.assert_complete_build(out)
+        self.assertIn('gotoolchain: ', (out / 'BUILDINFO.txt').read_text(encoding='utf-8'))
+
+    def test_in_repo_destinations_that_git_quotes_ignore_only_the_outputs(self):
+        repo = make_fixture(self.tmp / 'repo')
+        script = repo / 'scripts' / 'build.sh'
+        head = subprocess.run(['git', 'rev-parse', 'HEAD'], cwd=repo, check=True, capture_output=True,
+                              env={**os.environ, **ISOLATED_GIT}).stdout.decode().strip()
+        for name in ('out dir', 'out-é', 'out "q"'):
+            with self.subTest(name=name):
+                out = repo / name   # untracked and not ignored; git status quotes its path
+                commit, err = self.fixture_commit(script, str(out))
+                self.assertEqual(commit, head, err.decode(errors='replace'))
+                self.assertNotIn(b'source changed during the build', err)
+                self.assertEqual(self.fixture_commit(script, '--force', str(out))[0], head)
+                # Positive control: anything else in that directory still counts.
+                (out / 'notes.txt').write_text('unrelated\n', encoding='utf-8')
+                self.assertEqual(self.fixture_commit(script, '--force', str(out))[0], f'{head}-dirty')
+                shutil.rmtree(out)
+
+        # A staged rename (two paths in one status entry) counts and doesn't
+        # confuse the parsing of the entries that follow it.
+        fixture_git(repo, 'mv', f'cmd/{NAME}/main.go', f'cmd/{NAME}/main moved.go')
+        out = repo / 'out dir'
+        commit, err = self.fixture_commit(script, str(out))
+        self.assertEqual(commit, f'{head}-dirty', err.decode(errors='replace'))
 
 
 if __name__ == '__main__':

@@ -183,6 +183,8 @@ func checkMemberNames(t *testing.T, objects [][]string, recognized []string) {
 	}
 }
 
+// Provider response member names from the adapter contract. Keep this list
+// independent of production so the oracle catches missing names.
 var fuzzRecognizedProviderNames = []string{"message", "message_type", "challenge", "session_id", "scheme", "cached_keys", "keys", "kid", "key", "type"}
 
 func FuzzValidateJSON(f *testing.F) {
@@ -191,6 +193,10 @@ func FuzzValidateJSON(f *testing.F) {
 		`{"x":"\ud83d\ude00"}`, `{"x":"\ud800"}`, `{"\udc00":1}`, `{"x":"\ufffd\ud800"}`, `[[[[]]]]`, `{"cached_keys":"--key a:b"}`, "\"\xff\"",
 	} {
 		f.Add([]byte(s))
+	}
+	for _, name := range fuzzRecognizedProviderNames {
+		f.Add([]byte(`{"` + strings.ToUpper(name) + `":1}`))
+		f.Add([]byte(`{"nested":{"` + strings.ToUpper(name[:1]) + name[1:] + `":1}}`))
 	}
 	f.Fuzz(func(t *testing.T, data []byte) {
 		if validateJSON(data) != nil {

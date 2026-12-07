@@ -8,6 +8,8 @@ import (
 	"unicode/utf8"
 )
 
+// Protocol and configuration member names from the wire contract. Keep this
+// independent of the production list so the oracle catches missing names.
 var fuzzRecognizedFrameNames = []string{"version", "message", "data", "api", "asin", "pssh_b64", "license_b64", "api_key", "scheme", "service", "service_certificate_b64", "get_cached_keys"}
 
 // FuzzSafeJSON checks that every input safeJSON accepts is valid UTF-8 JSON
@@ -24,6 +26,10 @@ func FuzzSafeJSON(f *testing.F) {
 		`{"\udc00":1}`, `{"x":"\uFFFD\ud800\udc00"}`, `[[[]]]`, `{"x":"\\u0041"}`, "{\"x\":\"\xff\"}", `{"data":{"API":"widevine"}}`,
 	} {
 		f.Add([]byte(s))
+	}
+	for _, name := range fuzzRecognizedFrameNames {
+		f.Add([]byte(`{"` + strings.ToUpper(name) + `":1}`))
+		f.Add([]byte(`{"nested":{"` + strings.ToUpper(name[:1]) + name[1:] + `":1}}`))
 	}
 	f.Add([]byte("2" + strings.Repeat("0", 400))) // beyond float64; safeJSON uses UseNumber
 	f.Fuzz(func(t *testing.T, data []byte) {

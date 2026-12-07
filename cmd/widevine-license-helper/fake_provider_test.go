@@ -9,6 +9,7 @@ import (
 	"io"
 	"net/http"
 	"os"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -18,9 +19,8 @@ type roundTripFunc func(*http.Request) (*http.Response, error)
 
 func (f roundTripFunc) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
 
-// This subprocess invokes the actual executable entry point with only its
-// provider transport replaced by an in-memory synthetic implementation.
-func installFakeProvider() {
+// The subprocess runs the executable session with an in-memory synthetic provider.
+func installFakeProvider() http.RoundTripper {
 	if os.Getenv("HELPER_TEST_SCENARIO") == "exit_stderr" {
 		for i := 0; i < 4096; i++ {
 			fmt.Fprint(os.Stderr, "synthetic diagnostic\n")
@@ -85,7 +85,7 @@ func installFakeProvider() {
 	}
 	calls := 0
 	var initData, expectedChallenge string
-	providerTransport = roundTripFunc(func(r *http.Request) (*http.Response, error) {
+	return roundTripFunc(func(r *http.Request) (*http.Response, error) {
 		calls++
 		f, e := os.OpenFile(os.Getenv("HELPER_TEST_CALLS"), os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0600)
 		if e != nil {
@@ -148,6 +148,5 @@ func TestHelperProcess(t *testing.T) {
 	if os.Getenv("HELPER_TEST_PROCESS") != "1" {
 		return
 	}
-	installFakeProvider()
-	main()
+	os.Exit(runWithDeps(os.Stdin, os.Stdout, runtime.GOOS == "linux", sessionDeps{providerTransport: installFakeProvider()}))
 }

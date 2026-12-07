@@ -12,14 +12,11 @@ import (
 	"runtime"
 	"strings"
 	"time"
-	"unicode/utf8"
 
 	"github.com/H2OKing89/widevine-license-helper/internal/decryptlabs"
+	"github.com/H2OKing89/widevine-license-helper/internal/strictjson"
 	"github.com/H2OKing89/widevine-license-helper/internal/transport"
 )
-
-// Only tests replace this transport, in a separate test binary.
-var providerTransport http.RoundTripper
 
 type request struct {
 	Version int             `json:"version"`
@@ -42,111 +39,143 @@ type config struct {
 
 func main()                               { os.Exit(run(os.Stdin, os.Stdout)) }
 func run(in io.Reader, out io.Writer) int { return runForPlatform(in, out, runtime.GOOS == "linux") }
+
+type sessionDeps struct {
+	providerTransport http.RoundTripper
+	openDiagnostics   func(string) (*diagSink, error)
+}
+
+type session struct {
+	reader    *transport.Reader
+	writer    *transport.Writer
+	supported bool
+	deps      sessionDeps
+	diag      *diagSink
+	began     time.Time
+}
+
 func runForPlatform(in io.Reader, out io.Writer, supported bool) int {
-	began := time.Now()
-	reader := transport.NewReader(in)
-	writer := transport.NewWriter(out)
-	var diag *diagSink // nil, and every record a no-op, unless enabled
-	fail := func(code string) int {
-		// Exit unsuccessfully whether or not the error frame could be written.
-		_ = writer.WriteObject(response{Version: 1, Message: "error", ErrorCode: code})
-		return 1
+	return runWithDeps(in, out, supported, sessionDeps{openDiagnostics: openDiagnostics})
+}
+
+func runWithDeps(in io.Reader, out io.Writer, supported bool, deps sessionDeps) int {
+	s := &session{reader: transport.NewReader(in), writer: transport.NewWriter(out), supported: supported, deps: deps, began: time.Now()}
+	if deps.openDiagnostics == nil {
+		s.deps.openDiagnostics = openDiagnostics
 	}
-	// Diagnostics are recorded before the protocol frame, so the bridge
-	// stopping the helper right after a terminal frame cannot drop them.
-	failAt := func(stage, code string) int {
-		diag.end(diagOutcomeError, code, stage, "", time.Since(began))
-		return fail(code)
+	done, status := s.handleCheck()
+	if done {
+		return status
 	}
-	outputFailed := func(stage string) int {
-		diag.end(diagOutcomeError, diagErrorStdout, stage, "", time.Since(began))
-		return 1
+	defer s.diag.close()
+	return s.handleStart()
+}
+
+func (s *session) fail(code string) int {
+	// Exit unsuccessfully whether or not the error frame could be written.
+	_ = s.writer.WriteObject(response{Version: 1, Message: "error", ErrorCode: code})
+	return 1
+}
+
+func (s *session) failAt(stage, code string) int {
+	// Record diagnostics before the terminal frame so the bridge cannot drop them.
+	s.diag.end(diagOutcomeError, code, stage, "", time.Since(s.began))
+	return s.fail(code)
+}
+
+func (s *session) outputFailed(stage string) int {
+	s.diag.end(diagOutcomeError, diagErrorStdout, stage, "", time.Since(s.began))
+	return 1
+}
+
+// deliver records result_ready before the terminal frame, and result_sent only
+// after its successful write.
+func (s *session) deliver(v response, branch string) int {
+	if s.writer.Validate(v) != nil {
+		return s.failAt(diagStageOutput, "invalid_provider_response")
 	}
-	send := func(v response) error { return writer.WriteObject(v) }
-	// deliver writes a terminal key frame. result_ready is recorded once the
-	// frame is known to be writable but before it is written, so it survives
-	// a bridge that stops the helper as soon as it has the keys; result_sent
-	// and session_end confirm the write and are recorded only after it.
-	deliver := func(v response, branch string) int {
-		if writer.Validate(v) != nil {
-			return failAt(diagStageOutput, "invalid_provider_response")
-		}
-		diag.emit(diagRecord{Event: diagResultReady, Branch: branch})
-		if send(v) != nil {
-			return outputFailed(diagStageOutput)
-		}
-		diag.emit(diagRecord{Event: diagResultSent, Branch: branch})
-		diag.end(diagOutcomeOK, "", "", branch, time.Since(began))
-		return 0
+	s.diag.emit(diagRecord{Event: diagResultReady, Branch: branch})
+	if s.writer.WriteObject(v) != nil {
+		return s.outputFailed(diagStageOutput)
 	}
-	read := func() (request, error) {
-		b, e := reader.ReadObject()
-		if e != nil {
-			return request{}, e
-		}
-		var r request
-		if !safeJSON(b) || json.Unmarshal(b, &r) != nil || r.Version != 1 || r.Message == "" || len(r.Data) == 0 || bytes.Equal(bytes.TrimSpace(r.Data), []byte("null")) || bytes.TrimSpace(r.Data)[0] != '{' {
-			return request{}, transport.ErrInvalid
-		}
-		return r, nil
+	s.diag.emit(diagRecord{Event: diagResultSent, Branch: branch})
+	s.diag.end(diagOutcomeOK, "", "", branch, time.Since(s.began))
+	return 0
+}
+
+func (s *session) read() (request, error) {
+	b, e := s.reader.ReadObject()
+	if e != nil {
+		return request{}, e
 	}
-	r, e := read()
+	var r request
+	if !safeJSON(b) || json.Unmarshal(b, &r) != nil || r.Version != 1 || r.Message == "" || len(r.Data) == 0 || bytes.Equal(bytes.TrimSpace(r.Data), []byte("null")) || bytes.TrimSpace(r.Data)[0] != '{' {
+		return request{}, transport.ErrInvalid
+	}
+	return r, nil
+}
+
+func (s *session) handleCheck() (done bool, status int) {
+	r, e := s.read()
 	if errors.Is(e, io.EOF) {
-		return 0
+		return true, 0
 	}
 	if e != nil {
-		return fail("invalid_request")
+		return true, s.fail("invalid_request")
 	}
 	var check struct {
 		API string `json:"api"`
 	}
 	if r.Message != "check" || json.Unmarshal(r.Data, &check) != nil || check.API != "widevine" {
-		return fail("invalid_request")
+		return true, s.fail("invalid_request")
 	}
-	if !supported {
-		return fail("helper_configuration_error")
+	if !s.supported {
+		return true, s.fail("helper_configuration_error")
 	}
-	// Enabled but unusable diagnostics fail closed here, during the setup
-	// check, before any configuration is read or provider contacted.
-	diag, e = openDiagnosticSink(os.Getenv(diagnosticsEnv))
+	// Enabled but unusable diagnostics fail closed before configuration or provider access.
+	s.diag, e = s.deps.openDiagnostics(os.Getenv(diagnosticsEnv))
 	if e != nil {
-		return fail("helper_configuration_error")
+		return true, s.fail("helper_configuration_error")
 	}
-	defer diag.close()
-	diag.event(diagSessionOpen)
-	if send(response{Version: 1, Message: "check_ok", Data: map[string]any{"api": "widevine", "contract": 1, "capabilities": []string{"cache"}}}) != nil {
-		return outputFailed(diagStageCheck)
+	s.diag.event(diagSessionOpen)
+	if s.writer.WriteObject(response{Version: 1, Message: "check_ok", Data: map[string]any{"api": "widevine", "contract": 1, "capabilities": []string{"cache"}}}) != nil {
+		status := s.outputFailed(diagStageCheck)
+		s.diag.close()
+		return true, status
 	}
-	diag.event(diagCheckOKSent)
-	r, e = read()
+	s.diag.event(diagCheckOKSent)
+	return false, 0
+}
+
+func (s *session) handleStart() int {
+	r, e := s.read()
 	if errors.Is(e, io.EOF) {
-		diag.end(diagOutcomeSetupOnly, "", "", "", time.Since(began))
+		s.diag.end(diagOutcomeSetupOnly, "", "", "", time.Since(s.began))
 		return 0
 	}
 	if e != nil {
-		return failAt(diagStageStart, "invalid_request")
+		return s.failAt(diagStageStart, "invalid_request")
 	}
 	var start struct {
 		ASIN string `json:"asin"`
 		PSSH string `json:"pssh_b64"`
 	}
 	if r.Message != "widevine_start" || json.Unmarshal(r.Data, &start) != nil || strings.TrimSpace(start.ASIN) == "" || len(start.ASIN) > 256 || !decryptlabs.ValidPSSH(start.PSSH) {
-		return failAt(diagStageStart, "invalid_request")
+		return s.failAt(diagStageStart, "invalid_request")
 	}
-	diag.event(diagStartReceived)
+	s.diag.event(diagStartReceived)
 	cfg, e := loadConfig()
 	if e != nil {
-		return failAt(diagStageConfig, "helper_configuration_error")
+		return s.failAt(diagStageConfig, "helper_configuration_error")
 	}
-	a, e := decryptlabs.New(cfg, providerTransport)
+	a, e := decryptlabs.New(cfg, s.deps.providerTransport)
 	if e != nil {
-		return failAt(diagStageConfig, code(e))
+		return s.failAt(diagStageConfig, code(e))
 	}
 	called := time.Now()
 	result, e := a.Start(context.Background(), start.PSSH)
 	took := time.Since(called)
-	// The branch is taken from the validated response, never from the
-	// requested cache setting.
+	// The branch comes from the validated response, not the requested cache setting.
 	branch := diagBranchChallenge
 	if e == nil && result.ChallengeB64 == "" {
 		branch = diagBranchCachedKeys
@@ -156,49 +185,52 @@ func runForPlatform(in io.Reader, out io.Writer, supported bool) int {
 	} else if e == nil && (len(result.Keys) != 0 || !validBase64(result.ChallengeB64, 0)) {
 		e = decryptlabs.ErrResponse
 	}
-	diag.providerCall(diagStepGetRequest, e, a.LastHTTPStatus(), took, branch)
+	s.diag.providerCall(diagStepGetRequest, e, a.LastHTTPStatus(), took, branch)
 	if e != nil {
-		return failAt(diagStageGetRequest, code(e))
+		return s.failAt(diagStageGetRequest, code(e))
 	}
 	if branch == diagBranchCachedKeys {
-		return deliver(response{Version: 1, Message: "cached_keys", Data: map[string]any{"keys": result.Keys}}, branch)
+		return s.deliver(response{Version: 1, Message: "cached_keys", Data: map[string]any{"keys": result.Keys}}, branch)
 	}
-	e = send(response{Version: 1, Message: "license_request", Data: map[string]any{"challenge_b64": result.ChallengeB64}})
+	e = s.writer.WriteObject(response{Version: 1, Message: "license_request", Data: map[string]any{"challenge_b64": result.ChallengeB64}})
 	if errors.Is(e, transport.ErrTooLong) || errors.Is(e, transport.ErrInvalid) {
-		return failAt(diagStageOutput, "invalid_provider_response")
+		return s.failAt(diagStageOutput, "invalid_provider_response")
 	}
 	if e != nil {
-		return outputFailed(diagStageOutput)
+		return s.outputFailed(diagStageOutput)
 	}
-	diag.event(diagLicenseRequestSent)
-	r, e = read()
+	s.diag.event(diagLicenseRequestSent)
+	return s.handleLicense(a, branch)
+}
+
+func (s *session) handleLicense(a *decryptlabs.Adapter, branch string) int {
+	r, e := s.read()
 	if errors.Is(e, io.EOF) {
-		// The bridge cancelled the session, e.g. because Audible declined the
-		// license request. EOF is a clean shutdown under the shared contract.
-		diag.end(diagOutcomeCancelled, "", "", "", time.Since(began))
+		// EOF after the license request is a clean bridge cancellation.
+		s.diag.end(diagOutcomeCancelled, "", "", "", time.Since(s.began))
 		return 0
 	}
 	if e != nil {
-		return failAt(diagStageLicense, "invalid_request")
+		return s.failAt(diagStageLicense, "invalid_request")
 	}
 	var license struct {
 		License string `json:"license_b64"`
 	}
 	if r.Message != "license_response" || json.Unmarshal(r.Data, &license) != nil || !validBase64(license.License, 0) {
-		return failAt(diagStageLicense, "invalid_request")
+		return s.failAt(diagStageLicense, "invalid_request")
 	}
-	diag.event(diagLicenseResponseReceived)
-	called = time.Now()
+	s.diag.event(diagLicenseResponseReceived)
+	called := time.Now()
 	keys, e := a.Finish(context.Background(), license.License)
-	took = time.Since(called)
+	took := time.Since(called)
 	if e == nil && !validKeys(keys) {
 		e = decryptlabs.ErrResponse
 	}
-	diag.providerCall(diagStepDecryptResponse, e, a.LastHTTPStatus(), took, "")
+	s.diag.providerCall(diagStepDecryptResponse, e, a.LastHTTPStatus(), took, "")
 	if e != nil {
-		return failAt(diagStageDecrypt, code(e))
+		return s.failAt(diagStageDecrypt, code(e))
 	}
-	return deliver(response{Version: 1, Message: "keys", Data: map[string]any{"keys": keys}}, branch)
+	return s.deliver(response{Version: 1, Message: "keys", Data: map[string]any{"keys": keys}}, branch)
 }
 func code(e error) string {
 	switch {
@@ -266,133 +298,12 @@ func loadConfig() (decryptlabs.Config, error) {
 	return decryptlabs.Config{APIKey: c.APIKey, Scheme: c.Scheme, Service: c.Service, ServiceCertificate: c.Certificate, GetCachedKeys: c.GetCachedKeys}, nil
 }
 
+// recognizedFrameNames are the protocol and config member names whose case
+// variants safeJSON rejects. Kept as one list so tests can share it.
+var recognizedFrameNames = []string{"version", "message", "data", "api", "asin", "pssh_b64", "license_b64", "api_key", "scheme", "service", "service_certificate_b64", "get_cached_keys"}
+
 // Reject duplicate member names, case variants of protocol/config members,
 // invalid Unicode and pathological nesting before using encoding/json.
 func safeJSON(b []byte) bool {
-	if !utf8.Valid(b) || !validEscapes(b) {
-		return false
-	}
-	d := json.NewDecoder(bytes.NewReader(b))
-	d.UseNumber()
-	names := map[string]bool{}
-	for _, s := range []string{"version", "message", "data", "api", "asin", "pssh_b64", "license_b64", "api_key", "scheme", "service", "service_certificate_b64", "get_cached_keys"} {
-		names[s] = true
-	}
-	var walk func(int) bool
-	walk = func(depth int) bool {
-		if depth > 64 {
-			return false
-		}
-		v, e := d.Token()
-		if e != nil {
-			return false
-		}
-		delim, ok := v.(json.Delim)
-		if !ok {
-			return true
-		}
-		switch delim {
-		case '{':
-			seen := map[string]bool{}
-			for d.More() {
-				v, e = d.Token()
-				if e != nil {
-					return false
-				}
-				key, ok := v.(string)
-				if !ok || seen[key] {
-					return false
-				}
-				seen[key] = true
-				for canonical := range names {
-					if key != canonical && strings.EqualFold(key, canonical) {
-						return false
-					}
-				}
-				if !walk(depth + 1) {
-					return false
-				}
-			}
-			v, e = d.Token()
-			return e == nil && v == json.Delim('}')
-		case '[':
-			for d.More() {
-				if !walk(depth + 1) {
-					return false
-				}
-			}
-			v, e = d.Token()
-			return e == nil && v == json.Delim(']')
-		}
-		return false
-	}
-	if !walk(0) {
-		return false
-	}
-	_, e := d.Token()
-	return e == io.EOF
-}
-func validEscapes(b []byte) bool {
-	in := false
-	for i := 0; i < len(b); i++ {
-		if !in {
-			if b[i] == '"' {
-				in = true
-			}
-			continue
-		}
-		if b[i] == '"' {
-			in = false
-			continue
-		}
-		if b[i] != '\\' {
-			continue
-		}
-		i++
-		if i >= len(b) {
-			return false
-		}
-		if b[i] != 'u' {
-			continue
-		}
-		c, ok := hex4(b[i+1:])
-		if !ok {
-			return false
-		}
-		i += 4
-		if c >= 0xdc00 && c <= 0xdfff {
-			return false
-		}
-		if c >= 0xd800 && c <= 0xdbff {
-			if i+6 >= len(b) || b[i+1] != '\\' || b[i+2] != 'u' {
-				return false
-			}
-			low, ok := hex4(b[i+3:])
-			if !ok || low < 0xdc00 || low > 0xdfff {
-				return false
-			}
-			i += 6
-		}
-	}
-	return true
-}
-func hex4(b []byte) (uint16, bool) {
-	if len(b) < 4 {
-		return 0, false
-	}
-	var n uint16
-	for _, c := range b[:4] {
-		n <<= 4
-		switch {
-		case c >= '0' && c <= '9':
-			n += uint16(c - '0')
-		case c >= 'a' && c <= 'f':
-			n += uint16(c - 'a' + 10)
-		case c >= 'A' && c <= 'F':
-			n += uint16(c - 'A' + 10)
-		default:
-			return 0, false
-		}
-	}
-	return n, true
+	return strictjson.Valid(b, recognizedFrameNames, strictjson.Options{UseNumber: true, AllowContainerAtLimit: true})
 }
