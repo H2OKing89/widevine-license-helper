@@ -4,7 +4,7 @@ A small standalone program that obtains Widevine content keys from an external l
 
 The first and only provider so far is Decrypt Labs. The protocol and project name are provider-neutral.
 
-> **Status: early.** The helper implements the audible-rs maintainer's *review-draft* protocol, which may still change. One live test, in which audible-rs downloaded audio using this helper, has succeeded, with limits described below. Everything else is covered only by synthetic tests. See [Test evidence](#test-evidence) for exactly what each shows. There is no release yet.
+> **Status: early.** The helper implements the audible-rs maintainer's *review-draft* protocol, which may still change. One live test, in which audible-rs downloaded audio using this helper, has succeeded, with limits described below. Everything else is covered only by synthetic tests. See [test evidence](docs/test-evidence.md) for exactly what each shows. There is no release yet.
 
 ## How it fits together
 
@@ -128,38 +128,12 @@ Each provider call has a 20-second timeout and is never retried. The helper does
 
 - The Decrypt Labs adapter is based on an unofficial API reference. The PSSH encoding it sends, the cached-key formats, error behavior and actual entitlement are all unverified. See [the adapter notes](internal/decryptlabs/README.md).
 - The audible-rs `feat/widevine-helper` branch preserves the complete PSSH box when the manifest supplies one, and refuses manifests with only raw initialization data.
-- The one live test (see [Test evidence](#test-evidence)) did not record which provider path was used and did not use audible-rs's built-in decryption. Each provider path, the built-in decrypt path and audible-rs's `.wvkey` key cache still need their own live checks.
+- The one live test (see [test evidence](docs/test-evidence.md)) did not record which provider path was used and did not use audible-rs's built-in decryption. Each provider path, the built-in decrypt path and audible-rs's `.wvkey` key cache still need their own live checks.
 - There is no local CDM fallback and no automatic retry.
 
 ## Test evidence
 
-Live and synthetic evidence are kept separate here. Neither alone establishes everything; the gaps are listed.
-
-### Live test
-
-One live test used audible-rs commit `85778fc5a2de761970fe024ea9d1ed7f07df5498` and this helper at commit `a787dfe8138bc99bf0e4031f332385c67a95a78f`, which predates the optional diagnostics:
-
-- An AAC download and a separate spatial-audio download both succeeded using the helper.
-- MediaInfo identified the spatial output as Dolby Digital Plus with Dolby Atmos (E-AC-3 JOC). The audio played, and a full software decode completed without error-level diagnostics.
-
-Limits of this evidence:
-
-- **Provider path unknown.** It was not recorded whether either download used provider-cached keys or a fresh license exchange, so neither path can be claimed as verified on its own. The diagnostics above exist to record this in future runs.
-- **Media capture unverified.** A common strong validator across the contributing media responses was not established. Downloading media and validating byte ranges are audible-rs's job, not this helper's.
-- **Not audible-rs's decryption.** The playable M4B was produced by a separate key-pipe remux tool, not by audible-rs's built-in decrypt path. That remux added no chapters or cover art.
-- **Atmos rendering untested.** Immersive Dolby Atmos playback was not tested on an Atmos-capable receiver.
-- The test doesn't verify the device security level or hardware attestation.
-
-### Synthetic tests
-
-- **This repository:** the Go test suite runs the real helper entry point in a subprocess, using an in-memory fake provider and generated values only. This includes the diagnostics tests described under Development.
-- **Cross-process with audible-rs:** a private harness, not part of either repository, runs 23 cross-process tests: audible-rs `85778fc` against a Go test build of this helper, with a loopback stand-in for Audible and an in-memory provider. It passed 23 of 23 with the helper at `a787dfe`. With the optional diagnostics change applied, it passed 23 of 23 again, both with diagnostics off and with diagnostics enabled.
-  - In the enabled run, `WIDEVINE_HELPER_DIAGNOSTICS_DIR` was set only in the test process environment. It reached the helper through audible-rs's bridge and its `sh -c` launch.
-  - Each of the 17 helper processes wrote one schema-valid file, and 16 were complete.
-  - The exception was the simulated Audible denial: the bridge stopped that helper after `license_request_sent`.
-  - In the successful sessions the bridge waited for the helper to exit normally, so `result_sent` and `session_end` were recorded.
-
-  See the [design notes](docs/design.md) for the earlier 19-test version.
+One live test with audible-rs succeeded (an AAC and a spatial-audio download), with limits: the provider path wasn't recorded and audible-rs's own decryption wasn't used. Everything else is covered by synthetic tests only. The exact scope, and what each result does and doesn't show, is in [docs/test-evidence.md](docs/test-evidence.md).
 
 ## Development
 
@@ -169,53 +143,23 @@ The code is laid out as follows:
 - `internal/transport/` holds the size-bounded JSON Lines reader and writer.
 - `internal/decryptlabs/` holds the provider adapter.
 
-All checks run offline with synthetic data. No credentials, Audible account or network access are needed.
+All checks run offline with synthetic data; no credentials, Audible account or network access are needed:
 
 ```sh
 go test -buildvcs=false -race -count=1 ./...
 go vet -buildvcs=false ./...
-python3 -m unittest discover -s tests -v   # repository checks
+python3 -m unittest discover -s tests -v
 python3 scripts/check_repo.py
 ```
 
-Fuzz tests cover the parsers that read untrusted input: `FuzzReadObject` (bridge framing), `FuzzSafeJSON` (bridge messages and configuration), `FuzzValidPSSH`, `FuzzValidateJSON` and `FuzzParseKeys` (provider replies). `go test` runs only their seed inputs; to fuzz one, for example:
-
-```sh
-go test -run '^$' -fuzz '^FuzzValidPSSH$' -fuzztime=60s ./internal/decryptlabs
-```
-
-CI also runs these, which need network access to fetch the tools (versions are pinned in the workflows):
-
-```sh
-golangci-lint run ./...                         # configured in .golangci.yml
-GOTOOLCHAIN=go1.26.11 govulncheck ./...         # Go vulnerability database
-gitleaks git --redact --log-opts=--all .        # secret scan of all commits
-```
-
-`govulncheck` reports vulnerabilities for the Go toolchain it runs with, including the standard library, so select the toolchain explicitly. Go 1.26.11 is the currently verified toolchain: the build and all checks pass with it, and govulncheck v1.10.0 reported no known vulnerabilities in the database used at the time of the scan. An older patch, Go 1.26.8, had reachable standard-library findings. Build releases with Go 1.26.11, which `scripts/build.sh` selects by default. Other Go versions haven't been verified with these tools yet. `.gitleaks.toml` allowlists only specific synthetic test values; never add a real credential to it.
-
-The command tests run the real entry point in a subprocess with a fake provider that exists only in `_test.go` files. The production binary contains no fake-provider path.
-
-The diagnostics tests generate disposable random values for every sensitive item:
-
-- the API key and certificate;
-- the PSSH box and ASIN;
-- the challenge, license response and session ID;
-- the KID and content key;
-- a signed URL;
-- provider text.
-
-The fake provider echoes these into unknown response fields, error bodies and headers, including the content key ahead of the response that delivers it. The tests then check that none of the values appears in diagnostic files, their names or stderr, in several encodings. Protocol frames are checked separately, because keys legitimately appear there.
-
-These tests and the fixed allowlist reduce the risk of a leak. They can't prove that no encoding or future code path could leak a secret.
-
-On Linux with libseccomp installed, `python3 -B scripts/socket_deny_exec.py` runs a command with selected socket system calls denied, as an extra guard against accidental network use. It only verifies that opening a new IPv4 socket fails, and it is not a complete sandbox: inherited sockets and io_uring are not covered.
+Fuzzing, linting, vulnerability and secret scans, and the test design are in [docs/development.md](docs/development.md).
 
 **Never commit or post** real API keys, certificates, PSSHs, challenges, licenses or content keys, including in issues and logs. See [CONTRIBUTING.md](CONTRIBUTING.md) and [SECURITY.md](SECURITY.md).
 
 ## More
 
 - [Design notes](docs/design.md): session lifecycle, size limits and safety details.
+- [Diagnostics](docs/diagnostics.md), [development and checks](docs/development.md), [test evidence](docs/test-evidence.md)
 - [Changelog](CHANGELOG.md)
 
 This is an independent project, not affiliated with Audible or Decrypt Labs. Licensed under [MIT](LICENSE).

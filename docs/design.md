@@ -1,6 +1,6 @@
 # Design notes
 
-The standalone executable implements the maintainer's review-draft Widevine protocol. Most evidence is synthetic: offline tests in this repository and a private cross-process harness, described under Tests. One live test with audible-rs succeeded; its scope and limits are in the README's Test evidence section, and the provider path it took was not recorded. The draft and provider details remain provisional.
+The standalone executable implements the maintainer's review-draft Widevine protocol. Most evidence is synthetic: offline tests in this repository and a private cross-process harness, described under Tests. One live test with audible-rs succeeded; its scope and limits are in [test-evidence.md](test-evidence.md), and the provider path it took was not recorded. The draft and provider details remain provisional.
 
 ## Session and ownership
 
@@ -66,4 +66,4 @@ A later 23-test version of the harness passed 23 of 23 against audible-rs `85778
 
 In that second run the variable reached the helper through the bridge's `sh -c` launch, and each of the 17 helper processes wrote one schema-valid file. 16 files were complete. The simulated Audible denial ended after `license_request_sent`, because the bridge stops the helper. Successful sessions ended with `result_sent` and `session_end`, because the bridge waits for the helper to exit normally.
 
-Passing synthetic tests does not establish live interoperability. The live test summarized in the README did not record the provider path, used a separate remux tool rather than the bridge's decryption, and did not knowingly exercise the bridge's `.wvkey` key cache.
+Passing synthetic tests does not establish live interoperability. The live test summarized in [test-evidence.md](test-evidence.md) did not record the provider path, used a separate remux tool rather than the bridge's decryption, and did not knowingly exercise the bridge's `.wvkey` key cache.

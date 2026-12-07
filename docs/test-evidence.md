@@ -1,0 +1,29 @@
+# Test evidence
+
+Live and synthetic evidence are kept separate here. Neither alone establishes everything; the gaps are listed.
+
+## Live test
+
+One live test used audible-rs commit `85778fc5a2de761970fe024ea9d1ed7f07df5498` and this helper at commit `a787dfe8138bc99bf0e4031f332385c67a95a78f`, which predates the optional diagnostics:
+
+- An AAC download and a separate spatial-audio download both succeeded using the helper.
+- MediaInfo identified the spatial output as Dolby Digital Plus with Dolby Atmos (E-AC-3 JOC). The audio played, and a full software decode completed without error-level diagnostics.
+
+Limits of this evidence:
+
+- **Provider path unknown.** It was not recorded whether either download used provider-cached keys or a fresh license exchange, so neither path can be claimed as verified on its own. The diagnostics above exist to record this in future runs.
+- **Media capture unverified.** A common strong validator across the contributing media responses was not established. Downloading media and validating byte ranges are audible-rs's job, not this helper's.
+- **Not audible-rs's decryption.** The playable M4B was produced by a separate key-pipe remux tool, not by audible-rs's built-in decrypt path. That remux added no chapters or cover art.
+- **Atmos rendering untested.** Immersive Dolby Atmos playback was not tested on an Atmos-capable receiver.
+- The test doesn't verify the device security level or hardware attestation.
+
+## Synthetic tests
+
+- **This repository:** the Go test suite runs the real helper entry point in a subprocess, using an in-memory fake provider and generated values only. This includes the diagnostics tests described in [development.md](development.md).
+- **Cross-process with audible-rs:** a private harness, not part of either repository, runs 23 cross-process tests: audible-rs `85778fc` against a Go test build of this helper, with a loopback stand-in for Audible and an in-memory provider. It passed 23 of 23 with the helper at `a787dfe`. With the optional diagnostics change applied, it passed 23 of 23 again, both with diagnostics off and with diagnostics enabled.
+  - In the enabled run, `WIDEVINE_HELPER_DIAGNOSTICS_DIR` was set only in the test process environment. It reached the helper through audible-rs's bridge and its `sh -c` launch.
+  - Each of the 17 helper processes wrote one schema-valid file, and 16 were complete.
+  - The exception was the simulated Audible denial: the bridge stopped that helper after `license_request_sent`.
+  - In the successful sessions the bridge waited for the helper to exit normally, so `result_sent` and `session_end` were recorded.
+
+  See the [design notes](design.md) for the earlier 19-test version.
