@@ -1,6 +1,6 @@
 # Contributing
 
-The helper is implemented but early, and it follows a review-draft protocol. Before implementing a substantial change, open an issue or discuss the design with the maintainer.
+The helper is implemented but early, and it implements the audible-rs [Widevine helper contract v1](https://github.com/mkb79/audible-rs/blob/4e2adfe28480b25f4a73f2ed8622525f207a9da4/docs/widevine-helper-contract.md). Before implementing a substantial change, open an issue or discuss the design with the maintainer.
 
 ## Development
 

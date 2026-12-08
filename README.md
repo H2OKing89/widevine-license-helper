@@ -4,7 +4,7 @@ A small standalone program that obtains Widevine content keys from an external l
 
 The first and only provider so far is Decrypt Labs. The protocol and project name are provider-neutral.
 
-> **Status: early.** The helper implements the audible-rs maintainer's *review-draft* protocol, which may still change. One live test, in which audible-rs downloaded audio using this helper, has succeeded, with limits described below. Everything else is covered only by synthetic tests. See [test evidence](docs/test-evidence.md) for exactly what each shows. There is no release yet.
+> **Status: early.** The helper implements audible-rs's [Widevine helper contract v1](https://github.com/mkb79/audible-rs/blob/4e2adfe28480b25f4a73f2ed8622525f207a9da4/docs/widevine-helper-contract.md), which audible-rs merged in [PR #173](https://github.com/mkb79/audible-rs/pull/173). One live test, in which audible-rs downloaded audio using this helper, has succeeded, with limits described below. Everything else is covered only by synthetic tests. See [test evidence](docs/test-evidence.md) for exactly what each shows. There is no stable release yet; pre-release binaries are described in [docs/release.md](docs/release.md).
 
 ## How it fits together
 
@@ -129,7 +129,7 @@ Each provider call has a 20-second timeout and is never retried. The helper does
 ## Known limitations
 
 - The Decrypt Labs adapter is based on an unofficial API reference. The PSSH encoding it sends, the cached-key formats, error behavior and actual entitlement are all unverified. See [the adapter notes](internal/decryptlabs/README.md).
-- The audible-rs `feat/widevine-helper` branch preserves the complete PSSH box when the manifest supplies one, and refuses manifests with only raw initialization data.
+- audible-rs requires a complete Widevine PSSH box: it stops before starting the helper when the manifest supplies only raw initialization data (contract v1, section 4).
 - The one live test (see [test evidence](docs/test-evidence.md)) did not record which provider path was used and did not use audible-rs's built-in decryption. Each provider path, the built-in decrypt path and audible-rs's `.wvkey` key cache still need their own live checks.
 - There is no local CDM fallback and no automatic retry.
 

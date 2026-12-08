@@ -40,6 +40,11 @@ The checksum only shows the file matches the release; the attestation shows wher
 
 ## Gates for the first stable release
 
-- The protocol is agreed or frozen with the audible-rs maintainer.
 - Both provider paths (cached keys and a fresh license exchange) have been verified live with diagnostics on.
-- The macOS configuration loader has run on a real Mac; it is currently only cross-compiled.
+- The cross-process tests have been rerun against audible-rs `main`, with the commit recorded in [test-evidence.md](test-evidence.md).
+
+Settled: the protocol is audible-rs's Widevine helper contract v1, merged in audible-rs PR #173, so the helper no longer tracks a draft.
+
+## macOS
+
+The macOS configuration loader and binaries are cross-compiled but have never been run on a Mac, and nobody currently tests them. They are published anyway, with release notes saying so, because the loader is a small, separately tested Unix code path. Treat macOS as unverified until someone runs `go test ./...` and a real session there and reports back.

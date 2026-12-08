@@ -58,4 +58,4 @@ jobs:
           gh release create "$TAG" dist/widevine-license-helper-linux-amd64 dist/widevine-license-helper-linux-arm64 \
             dist/widevine-license-helper-darwin-amd64 dist/widevine-license-helper-darwin-arm64 dist/SHA256SUMS \
             --prerelease --verify-tag --title "$TAG" \
-            --notes "Pre-release. Helper protocol contract 1 (review draft; may change). Verify downloads with SHA256SUMS or \`gh attestation verify\`. See docs/release.md."
+            --notes "Pre-release. Widevine helper contract 1. The macOS binaries are cross-compiled and have not been run on a Mac. Verify downloads with SHA256SUMS or \`gh attestation verify\`. See docs/release.md."
