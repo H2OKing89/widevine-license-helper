@@ -21,3 +21,4 @@
 - Add Go fuzz tests for the bridge framing, strict JSON validation, PSSH box validation and provider key parsing. Plain `go test` runs their seed inputs.
 - Update SECURITY.md and CONTRIBUTING.md, which still described the project as unimplemented, and point vulnerability reports to GitHub private vulnerability reporting, now enabled.
 - Document one live test with audible-rs `85778fc` and helper `a787dfe`, in which an AAC and a spatial-audio download succeeded, and its limits: provider path not recorded, media capture unverified, playable output produced by a separate remux tool. Provider behavior beyond that run remains unverified.
+- Add a tag-triggered release workflow that tests, builds Linux and macOS (amd64 and arm64) binaries with `scripts/build.sh`, attests their build provenance and publishes them with `SHA256SUMS` as a pre-release. Only pre-release tags (`v0.1.0-rc1`) trigger it. `scripts/build.sh` now honors `GOOS` and `GOARCH`. See `docs/release.md`.

@@ -34,6 +34,8 @@ This builds with the verified Go toolchain (`go1.26.11`, overridable through `GO
 - `widevine-license-helper`, the executable;
 - `widevine-license-helper.sha256`, its SHA-256 in `sha256sum` format. Check it with `sha256sum -c widevine-license-helper.sha256` from that directory.
 
+Set `GOOS` and `GOARCH` to cross-compile; the files are then named `widevine-license-helper-<os>-<arch>`. Pre-release binaries for Linux and macOS are published from tags; see [docs/release.md](docs/release.md).
+
 Go embeds the source commit, a modified flag and the build settings in the binary. Read them with `go version -m widevine-license-helper`; `vcs.modified=true` means the tree had uncommitted changes. The script has no locking, rollback or provenance checks. Builds from other machines or toolchains aren't compared, and nothing signs the output.
 
 The executable takes no command-line arguments; audible-rs runs it and talks to it over stdin/stdout.
@@ -159,7 +161,7 @@ Fuzzing, linting, vulnerability and secret scans, and the test design are in [do
 ## More
 
 - [Design notes](docs/design.md): session lifecycle, size limits and safety details.
-- [Diagnostics](docs/diagnostics.md), [development and checks](docs/development.md), [test evidence](docs/test-evidence.md)
+- [Diagnostics](docs/diagnostics.md), [development and checks](docs/development.md), [test evidence](docs/test-evidence.md), [releases](docs/release.md)
 - [Changelog](CHANGELOG.md)
 
 This is an independent project, not affiliated with Audible or Decrypt Labs. Licensed under [MIT](LICENSE).

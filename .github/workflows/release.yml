@@ -1,0 +1,61 @@
+name: Release
+
+# Builds and publishes pre-release binaries when a pre-release tag such as
+# v0.1.0-rc1 is pushed. Plain version tags (v0.1.0) deliberately do not match:
+# the first stable release waits until the protocol is agreed and both provider
+# paths are verified live. See docs/release.md.
+
+on:
+  push:
+    tags:
+      - 'v[0-9]+.[0-9]+.[0-9]+-*'
+
+permissions:
+  contents: read
+
+jobs:
+  release:
+    name: Build, attest and publish
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write      # create the release and upload assets
+      id-token: write      # sign build provenance
+      attestations: write  # store build provenance
+    env:
+      # Use the toolchain installed below instead of downloading one.
+      GOTOOLCHAIN: local
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Set up Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          check-latest: true
+          cache: false
+      - name: Test before building
+        run: go test -buildvcs=false -race -count=1 ./...
+      - name: Build all targets
+        run: |
+          set -euo pipefail
+          for target in linux/amd64 linux/arm64 darwin/amd64 darwin/arm64; do
+            GOOS="${target%/*}" GOARCH="${target#*/}" scripts/build.sh dist
+          done
+          (cd dist && cat ./*.sha256 > SHA256SUMS && sha256sum -c SHA256SUMS)
+      - name: Attest build provenance
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: dist/widevine-license-helper-*-*
+      - name: Publish pre-release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          # Per-target .sha256 files are folded into SHA256SUMS, not uploaded.
+          gh release create "$TAG" dist/widevine-license-helper-linux-amd64 dist/widevine-license-helper-linux-arm64 \
+            dist/widevine-license-helper-darwin-amd64 dist/widevine-license-helper-darwin-arm64 dist/SHA256SUMS \
+            --prerelease --verify-tag --title "$TAG" \
+            --notes "Pre-release. Helper protocol contract 1 (review draft; may change). Verify downloads with SHA256SUMS or \`gh attestation verify\`. See docs/release.md."
