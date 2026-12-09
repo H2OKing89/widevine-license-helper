@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Document that audible-rs v0.1.0-alpha.13 includes the Widevine helper bridge, add setup guidance, and distinguish the later live cached-key branch test from the offline Alpha 13 setup check.
 - Set up the repository and document the proposed licensing-helper boundaries.
 - Add a Go module (minimum Go 1.26) with a bounded JSON Lines transport: 1 MiB per line including LF, UTF-8 JSON objects only.
 - Add a provisional Decrypt Labs adapter covering cached keys and a single challenge/license exchange, with a fixed HTTPS origin, no proxy or redirects, and a 20-second timeout per call.

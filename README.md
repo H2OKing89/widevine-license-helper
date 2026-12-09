@@ -4,7 +4,7 @@ A small standalone program that obtains Widevine content keys from an external l
 
 The first and only provider so far is Decrypt Labs. The protocol and project name are provider-neutral.
 
-> **Status: early.** The helper implements audible-rs's [Widevine helper contract v1](https://github.com/mkb79/audible-rs/blob/4e2adfe28480b25f4a73f2ed8622525f207a9da4/docs/widevine-helper-contract.md), which audible-rs merged in [PR #173](https://github.com/mkb79/audible-rs/pull/173). One live test, in which audible-rs downloaded audio using this helper, has succeeded, with limits described below. Everything else is covered only by synthetic tests. See [test evidence](docs/test-evidence.md) for exactly what each shows. There is no stable release yet; pre-release binaries are described in [docs/release.md](docs/release.md).
+> **Status: early.** The helper implements audible-rs's [Widevine helper contract v1](https://github.com/mkb79/audible-rs/blob/4e2adfe28480b25f4a73f2ed8622525f207a9da4/docs/widevine-helper-contract.md), merged in [PR #173](https://github.com/mkb79/audible-rs/pull/173) and included in [audible-rs v0.1.0-alpha.13](https://github.com/mkb79/audible-rs/releases/tag/v0.1.0-alpha.13). Live tests have succeeded with pre-release branch builds, including one recorded provider-cache hit; see [test evidence](docs/test-evidence.md) for their limits. The Alpha 13 setup has been checked offline, but a live exchange with that release has not been verified. This helper has no stable release yet; see [releases](docs/release.md).
 
 ## How it fits together
 
@@ -22,6 +22,7 @@ The helper never sees Audible credentials, and audible-rs never sees provider cr
 - **Linux, macOS or another Unix.** Linux has the most careful configuration loader and is the only platform whose behavior the tests exercise at run time. Other Unix systems use a simpler loader (single open, then checks on the opened file) that is cross-compiled but untested at run time. Optional [diagnostics](#diagnostics-optional) are Linux-only: if you enable them elsewhere the helper refuses to work. On Windows and other non-Unix platforms the helper builds, but it answers a valid `check` with `helper_configuration_error` because safe configuration loading isn't implemented.
 - **Go 1.26 or later** to build (use the latest patch release).
 - A Decrypt Labs API key and the provider settings described below.
+- audible-rs v0.1.0-alpha.13 or a compatible newer build, with an Android-registered account for Widevine downloads.
 
 ## Build
 
@@ -34,7 +35,7 @@ This builds with the verified Go toolchain (`go1.26.11`, overridable through `GO
 - `widevine-license-helper`, the executable;
 - `widevine-license-helper.sha256`, its SHA-256 in `sha256sum` format. Check it with `sha256sum -c widevine-license-helper.sha256` from that directory.
 
-Set `GOOS` and `GOARCH` to cross-compile; the files are then named `widevine-license-helper-<os>-<arch>`. Pre-release binaries for Linux and macOS are published from tags; see [docs/release.md](docs/release.md).
+Set `GOOS` and `GOARCH` to cross-compile; the files are then named `widevine-license-helper-<os>-<arch>`. The tag-triggered workflow is configured to publish pre-release binaries for Linux and macOS; check [releases](docs/release.md) for availability and verification instructions.
 
 Go embeds the source commit, a modified flag and the build settings in the binary. Read them with `go version -m widevine-license-helper`; `vcs.modified=true` means the tree had uncommitted changes. The script has no locking, rollback or provenance checks. Builds from other machines or toolchains aren't compared, and nothing signs the output.
 
@@ -71,6 +72,20 @@ Unknown fields are rejected. The file is read only when a title is actually requ
 - it is no larger than 64 KiB.
 
 Keep its directory and any backups private too; file permission checks can't protect against an untrusted parent directory.
+
+### Configure audible-rs
+
+After building or installing the helper and preparing the private configuration file, register the command with audible-rs. Adjust both paths for your installation:
+
+```sh
+audible account widevine set --helper 'WIDEVINE_HELPER_CONFIG="$HOME/.config/widevine-license-helper/config.json" "$HOME/.local/bin/widevine-license-helper"'
+```
+
+Use `--account NAME` if needed. audible-rs runs a local protocol handshake before saving the command; that check does **not** load the provider configuration or contact the provider. A successful setup check alone does not establish that the credentials or a live licensing exchange work.
+
+An account can use a local `.wvd` CDM **or** a helper, not both. If a CDM is already configured, the command refuses to replace it. To switch intentionally, first run `audible account widevine remove`, then register the helper. The remove operation clears the configuration and leaves the `.wvd` file on disk. There is no automatic fallback to that CDM.
+
+For example, request an owned title through Widevine with `audible download --asin ASIN --widevine`. Add `--decrypt` to have audible-rs decrypt it after the download; the helper only obtains keys. audible-rs normally saves the selected content key in a private `.wvkey` sidecar beside the encrypted `.cenc` file, so keep that sidecar secret. Its decryption backends pass key material in process arguments while they run. See audible-rs's own documentation for download, decryption and source-retention options.
 
 ## Diagnostics (optional)
 
@@ -128,14 +143,14 @@ Each provider call has a 20-second timeout and is never retried. The helper does
 
 ## Known limitations
 
-- The Decrypt Labs adapter is based on an unofficial API reference. The PSSH encoding it sends, the cached-key formats, error behavior and actual entitlement are all unverified. See [the adapter notes](internal/decryptlabs/README.md).
+- The Decrypt Labs adapter is based on an unofficial API reference. One live cached-key response succeeded, but provider formats, behavior, error cases and entitlement are not comprehensively verified. See [the adapter notes](internal/decryptlabs/README.md).
 - audible-rs requires a complete Widevine PSSH box: it stops before starting the helper when the manifest supplies only raw initialization data (contract v1, section 4).
-- The one live test (see [test evidence](docs/test-evidence.md)) did not record which provider path was used and did not use audible-rs's built-in decryption. Each provider path, the built-in decrypt path and audible-rs's `.wvkey` key cache still need their own live checks.
+- The recorded live cache-hit test did not exercise a fresh challenge or audible-rs's built-in decryption. Neither that test nor the offline Alpha 13 setup check establishes live compatibility with the Alpha 13 release. See [test evidence](docs/test-evidence.md).
 - There is no local CDM fallback and no automatic retry.
 
 ## Test evidence
 
-One live test with audible-rs succeeded (an AAC and a spatial-audio download), with limits: the provider path wasn't recorded and audible-rs's own decryption wasn't used. Everything else is covered by synthetic tests only. The exact scope, and what each result does and doesn't show, is in [docs/test-evidence.md](docs/test-evidence.md).
+Live tests with pre-release audible-rs branch builds include AAC and spatial downloads with the provider path unrecorded, and a later AAC download with a recorded provider-cache hit. The Alpha 13 release has been checked offline only. The exact revisions, scope and limitations are in [docs/test-evidence.md](docs/test-evidence.md).
 
 ## Development
 

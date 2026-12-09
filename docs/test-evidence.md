@@ -2,7 +2,7 @@
 
 Live and synthetic evidence are kept separate here. Neither alone establishes everything; the gaps are listed.
 
-## Live test
+## Earlier live test
 
 One live test used audible-rs commit `85778fc5a2de761970fe024ea9d1ed7f07df5498` and this helper at commit `a787dfe8138bc99bf0e4031f332385c67a95a78f`, which predates the optional diagnostics:
 
@@ -11,11 +11,21 @@ One live test used audible-rs commit `85778fc5a2de761970fe024ea9d1ed7f07df5498` 
 
 Limits of this evidence:
 
-- **Provider path unknown.** It was not recorded whether either download used provider-cached keys or a fresh license exchange, so neither path can be claimed as verified on its own. The diagnostics above exist to record this in future runs.
+- **Provider path unknown for this test.** It was not recorded whether either download used provider-cached keys or a fresh license exchange. The later test below records the cache branch separately.
 - **Media capture unverified.** A common strong validator across the contributing media responses was not established. Downloading media and validating byte ranges are audible-rs's job, not this helper's.
 - **Not audible-rs's decryption.** The playable M4B was produced by a separate key-pipe remux tool, not by audible-rs's built-in decrypt path. That remux added no chapters or cover art.
 - **Atmos rendering untested.** Immersive Dolby Atmos playback was not tested on an Atmos-capable receiver.
 - The test doesn't verify the device security level or hardware attestation.
+
+## Later live cached-key test
+
+On December 8, 2026, audible-rs branch commit `9386a1e9e48931410365c742d366fec603fb5ee1` and helper commit `925a448c121612349ee2f0f331553b1d86c08da6` completed a live Widevine AAC encrypted download. Helper diagnostics recorded the provider's `cached_keys` branch and successful delivery to the caller. The request did not ask for cached keys, but the provider returned them anyway.
+
+This was a branch build, **not** the Alpha 13 release. It did not exercise a fresh challenge/license exchange, audible-rs's built-in decryption, playback, or Atmos rendering. The remote media source identity was not independently established. These results do not establish general provider compatibility or entitlement.
+
+## Alpha 13 setup check
+
+audible-rs `v0.1.0-alpha.13` and a helper built from commit `41d44c7a3130a23eab84d01c0b55a56706c48fe6` passed an offline setup handshake. A separate network-isolated synthetic start reached the provider call and failed as expected because networking was unavailable, rather than because the helper configuration was rejected. No live provider request or media download was made in this Alpha 13 check.
 
 ## Synthetic tests
 

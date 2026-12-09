@@ -1,6 +1,6 @@
 # Releases
 
-There is no stable release yet. Pre-release binaries are published from tags; the first stable `v0.1.0` waits for the gates below.
+There is no stable release yet. The tag-triggered workflow is configured to publish pre-release binaries; check the repository's release page for availability. The first stable `v0.1.0` waits for the gates below.
 
 ## Versioning
 
@@ -47,4 +47,4 @@ Settled: the protocol is audible-rs's Widevine helper contract v1, merged in aud
 
 ## macOS
 
-The macOS configuration loader and binaries are cross-compiled but have never been run on a Mac, and nobody currently tests them. They are published anyway, with release notes saying so, because the loader is a small, separately tested Unix code path. Treat macOS as unverified until someone runs `go test ./...` and a real session there and reports back.
+The macOS configuration loader and binaries are cross-compiled but have never been run on a Mac, and nobody currently tests them. The release workflow is configured to publish them with release notes saying so, because the loader is a small, separately tested Unix code path. Treat macOS as unverified until someone runs `go test ./...` and a real session there and reports back.
