@@ -21,11 +21,17 @@ Built for `linux` and `darwin` on `amd64` and `arm64` by `scripts/build.sh` (the
 
 The configurations run tests before building. The GitLab pipeline blocks
 publication by default because it does not yet generate signed provenance; its
-documented override deliberately publishes unsigned assets. The separate
-GitHub workflow is configured to generate signed GitHub build-provenance
-attestations for its binaries. GitLab mirroring must deliver the tag to GitHub,
-and GitHub Actions must be operational, before that workflow can run. Verify
-the release and its attestation rather than assuming either exists.
+documented override deliberately publishes unsigned assets. A mirrored tag
+does not automatically publish on GitHub. The separate GitHub workflow must be
+dispatched manually on the default branch and checks the protected GitLab tag,
+commit and completed pipeline before building and again before publishing. It
+requires the named Go, repository, lint, secret, vulnerability and Trivy jobs
+and the release build to pass; the nonblocking Semgrep evaluation and GitLab's
+unsigned-publication gate may fail. Other failed or incomplete jobs block
+publication. The workflow is configured to generate signed GitHub
+build-provenance attestations. It needs a working GitHub runner and read access
+to the GitLab API; verify the release and attestation rather than assuming
+either exists.
 
 ## Verifying a download
 
@@ -53,10 +59,17 @@ attestation identifies where it was built. Neither says the code is correct.
    git push <gitlab-remote> v0.1.0-rc1
    ```
 
-3. Check the GitLab pipeline and release page, then download and verify one
-   binary. If GitHub mirroring and Actions are configured, also check the
-   GitHub workflow and release separately; mirroring does not copy release
-   assets or attestations.
+3. Check the completed GitLab tag pipeline. Once the tag has mirrored to
+   GitHub, an authorized maintainer may manually run the GitHub `Release`
+   workflow on the default branch and supply that exact pre-release tag.
+   Check its result and verify the downloaded binary and attestation. Mirroring
+   does not copy release assets or attestations.
+
+Protect release tags on both hosts and do not move or delete them. The GitHub
+workflow rechecks the GitLab gate and the GitHub tag's commit immediately
+before publication, but these checks cannot make tag updates and release
+publication atomic. Tag protection is needed to prevent a tag changing between
+the check and the release operation.
 
 ## Gates for the first stable release
 
