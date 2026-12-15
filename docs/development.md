@@ -31,6 +31,12 @@ gitleaks git --redact --log-opts=--all .        # secret scan of all commits
 
 `govulncheck` reports vulnerabilities for the Go toolchain it runs with, including the standard library, so select the toolchain explicitly. A later scan found reachable standard-library vulnerabilities in Go 1.26.11. Go 1.26.12 includes security fixes and is the default for `scripts/build.sh` and the GitLab Go jobs; verify it against the current vulnerability database and the full test suite before releasing. `.gitleaks.toml` allowlists only specific synthetic test values; never add a real credential to it.
 
+`.go-version` pins the exact Go patch used for releases. GitLab checks that its
+Go test, vulnerability scan and release-build images match that version, and
+the GitHub release workflow uses and verifies the same pin. Update `.go-version`,
+the GitLab Go images and the default in `scripts/build.sh` together; an isolated
+Renovate update can leave these checks failing until the versions are aligned.
+
 The command tests run the real entry point in a subprocess with a fake provider that exists only in `_test.go` files. The production binary contains no fake-provider path.
 
 The diagnostics tests generate disposable random values for every sensitive item:

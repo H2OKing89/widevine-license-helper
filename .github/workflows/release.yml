@@ -58,9 +58,11 @@ jobs:
       - name: Set up Go
         uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
-          go-version-file: go.mod
-          check-latest: true
+          go-version-file: .go-version
+          check-latest: false
           cache: false
+      - name: Verify scanned Go toolchain version
+        run: bash scripts/check_go_toolchain.sh
       - name: Test before building
         run: go test -buildvcs=false -race -count=1 ./...
       - name: Build all targets

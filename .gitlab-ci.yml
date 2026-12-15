@@ -32,6 +32,7 @@ go-test:
     GOSUMDB: "off"
   script:
     - test -z "$(gofmt -l .)"
+    - bash scripts/check_go_toolchain.sh
     - go test -buildvcs=false -race -count=1 ./...
     - go vet -buildvcs=false ./...
 
@@ -70,6 +71,7 @@ govulncheck:
   stage: test
   image: golang:1.26.12-bookworm
   script:
+    - bash scripts/check_go_toolchain.sh
     - go install golang.org/x/vuln/cmd/govulncheck@v1.10.0
     - /go/bin/govulncheck ./...
 
