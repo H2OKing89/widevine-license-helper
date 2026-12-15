@@ -13,12 +13,12 @@
 #
 # The build uses -trimpath and CGO_ENABLED=0. Go records the source revision
 # and a dirty flag in the binary; read them with `go version -m <binary>`.
-# Set GOTOOLCHAIN to build with another toolchain; the default is the one the
-# project verifies against (the toolchain may be downloaded once).
+# Set GOTOOLCHAIN to build with another toolchain; the default matches the
+# GitLab build jobs (the toolchain may be downloaded once).
 set -euo pipefail
 
 NAME=widevine-license-helper
-export GOTOOLCHAIN="${GOTOOLCHAIN:-go1.26.11}"
+export GOTOOLCHAIN="${GOTOOLCHAIN:-go1.26.12}"
 export CGO_ENABLED=0
 export GOWORK=off
 

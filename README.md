@@ -2,6 +2,8 @@
 
 A small standalone program that obtains Widevine content keys from an external licensing provider on behalf of [audible-rs](https://github.com/mkb79/audible-rs). audible-rs starts the helper and exchanges JSON Lines messages with it over stdin/stdout. The helper talks to the provider; audible-rs keeps everything to do with Audible.
 
+The canonical repository is on [GitLab](https://gitlab.qking.dev/quentin/widevine-license-helper); [GitHub](https://github.com/H2OKing89/widevine-license-helper) is a mirror. Please propose changes through a GitLab merge request. See [CONTRIBUTING.md](CONTRIBUTING.md) for the development workflow and [SECURITY.md](SECURITY.md) for private vulnerability reporting.
+
 The first and only provider so far is Decrypt Labs. The protocol and project name are provider-neutral.
 
 > **Status: early.** The helper implements audible-rs's [Widevine helper contract v1](https://github.com/mkb79/audible-rs/blob/4e2adfe28480b25f4a73f2ed8622525f207a9da4/docs/widevine-helper-contract.md), merged in [PR #173](https://github.com/mkb79/audible-rs/pull/173) and included in [audible-rs v0.1.0-alpha.13](https://github.com/mkb79/audible-rs/releases/tag/v0.1.0-alpha.13). Live tests have succeeded with pre-release branch builds, including one recorded provider-cache hit; see [test evidence](docs/test-evidence.md) for their limits. The Alpha 13 setup has been checked offline, but a live exchange with that release has not been verified. This helper has no stable release yet; see [releases](docs/release.md).
@@ -30,7 +32,7 @@ The helper never sees Audible credentials, and audible-rs never sees provider cr
 scripts/build.sh [OUTPUT_DIR]
 ```
 
-This builds with the verified Go toolchain (`go1.26.11`, overridable through `GOTOOLCHAIN`), `-trimpath` and `CGO_ENABLED=0`, and writes to `dist/` (or `OUTPUT_DIR`):
+This builds with Go `go1.26.12` by default (overridable through `GOTOOLCHAIN`), `-trimpath` and `CGO_ENABLED=0`, and writes to `dist/` (or `OUTPUT_DIR`):
 
 - `widevine-license-helper`, the executable;
 - `widevine-license-helper.sha256`, its SHA-256 in `sha256sum` format. Check it with `sha256sum -c widevine-license-helper.sha256` from that directory.

@@ -2,7 +2,7 @@
 # release gates documented in docs/release.md have been met.
 release_build:
   stage: build
-  image: golang:1.26.11-bookworm
+  image: golang:1.26.12-bookworm
   variables:
     GOTOOLCHAIN: local
     GIT_DEPTH: "0"

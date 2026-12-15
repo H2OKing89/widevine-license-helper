@@ -25,11 +25,11 @@ CI also runs these, which need network access to fetch the tools (versions are p
 
 ```sh
 golangci-lint run ./...                         # configured in .golangci.yml
-GOTOOLCHAIN=go1.26.11 govulncheck ./...         # Go vulnerability database
+GOTOOLCHAIN=go1.26.12 govulncheck ./...         # Go vulnerability database
 gitleaks git --redact --log-opts=--all .        # secret scan of all commits
 ```
 
-`govulncheck` reports vulnerabilities for the Go toolchain it runs with, including the standard library, so select the toolchain explicitly. Go 1.26.11 is the currently verified toolchain: the build and all checks pass with it, and govulncheck v1.10.0 reported no known vulnerabilities in the database used at the time of the scan. An older patch, Go 1.26.8, had reachable standard-library findings. Build releases with Go 1.26.11, which `scripts/build.sh` selects by default. Other Go versions haven't been verified with these tools yet. `.gitleaks.toml` allowlists only specific synthetic test values; never add a real credential to it.
+`govulncheck` reports vulnerabilities for the Go toolchain it runs with, including the standard library, so select the toolchain explicitly. A later scan found reachable standard-library vulnerabilities in Go 1.26.11. Go 1.26.12 includes security fixes and is the default for `scripts/build.sh` and the GitLab Go jobs; verify it against the current vulnerability database and the full test suite before releasing. `.gitleaks.toml` allowlists only specific synthetic test values; never add a real credential to it.
 
 The command tests run the real entry point in a subprocess with a fake provider that exists only in `_test.go` files. The production binary contains no fake-provider path.
 

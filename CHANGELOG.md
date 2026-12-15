@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Update the default and GitLab CI Go toolchain to 1.26.12 after a scan found reachable vulnerabilities in 1.26.11.
 - Document that audible-rs v0.1.0-alpha.13 includes the Widevine helper bridge, add setup guidance, and distinguish the later live cached-key branch test from the offline Alpha 13 setup check.
 - Set up the repository and document the proposed licensing-helper boundaries.
 - Add a Go module (minimum Go 1.26) with a bounded JSON Lines transport: 1 MiB per line including LF, UTF-8 JSON objects only.
@@ -18,7 +19,7 @@
 - Add golangci-lint (errcheck, govet, ineffassign, staticcheck, unused, gofmt) as its own CI job, and make deliberately ignored `Close` errors explicit.
 - Pin all workflow actions to commit SHAs, stop persisting checkout credentials, and add Dependabot for GitHub Actions and Go modules.
 - Expose the HTTP status of the adapter's latest provider request as a number: the status if it was not 200, otherwise 0. It resets before each request, so a successful request clears an earlier non-200 status. Returned errors are unchanged.
-- Add `scripts/build.sh`, which builds with the verified Go 1.26.11 toolchain by default, `-trimpath` and `CGO_ENABLED=0`, and writes the executable and its SHA-256. The source commit and toolchain are read from the binary with `go version -m`.
+- Add `scripts/build.sh`, which originally defaulted to the then-verified Go 1.26.11 toolchain, uses `-trimpath` and `CGO_ENABLED=0`, and writes the executable and its SHA-256. The source commit and toolchain are read from the binary with `go version -m`.
 - Add Go fuzz tests for the bridge framing, strict JSON validation, PSSH box validation and provider key parsing. Plain `go test` runs their seed inputs.
 - Update SECURITY.md and CONTRIBUTING.md, which still described the project as unimplemented, and point vulnerability reports to GitHub private vulnerability reporting, now enabled.
 - Document one live test with audible-rs `85778fc` and helper `a787dfe`, in which an AAC and a spatial-audio download succeeded, and its limits: provider path not recorded, media capture unverified, playable output produced by a separate remux tool. Provider behavior beyond that run remains unverified.

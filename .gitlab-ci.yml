@@ -24,7 +24,7 @@ variables:
 go-test:
   stage: test
   image:
-    name: golang:1.26.11-bookworm
+    name: golang:1.26.12-bookworm
     docker:
       user: "65534:65534"
   variables:
@@ -37,7 +37,7 @@ go-test:
 
 repository-tests:
   stage: test
-  image: golang:1.26.11-bookworm
+  image: golang:1.26.12-bookworm
   variables:
     GOPROXY: "off"
     GOSUMDB: "off"
@@ -68,7 +68,7 @@ gitleaks:
 
 govulncheck:
   stage: test
-  image: golang:1.26.11-bookworm
+  image: golang:1.26.12-bookworm
   script:
     - go install golang.org/x/vuln/cmd/govulncheck@v1.10.0
     - /go/bin/govulncheck ./...
