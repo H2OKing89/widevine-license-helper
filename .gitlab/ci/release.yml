@@ -34,8 +34,9 @@ release_publish:
   script:
     - |
       set -eu
-      if [ "${ALLOW_UNSIGNED_RELEASE:-false}" != true ]; then
-        echo "Refusing publication: signed provenance is not configured. Set protected variable ALLOW_UNSIGNED_RELEASE=true only to deliberately publish an unsigned pre-release." >&2
+      if [ -z "${CI_COMMIT_TAG:-}" ] || [ -z "${CI_COMMIT_SHA:-}" ] ||
+         [ "${ALLOW_UNSIGNED_RELEASE:-}" != "${CI_COMMIT_TAG}@${CI_COMMIT_SHA}" ]; then
+        echo "Refusing publication: signed provenance is not configured. An unsigned exception must match this tag and commit exactly." >&2
         exit 1
       fi
       notes="Pre-release. Widevine helper contract 1. macOS binaries are cross-compiled and have not been tested on a Mac. The checksums are unsigned; no signed build provenance is provided."

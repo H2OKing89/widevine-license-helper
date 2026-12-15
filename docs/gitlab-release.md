@@ -28,12 +28,15 @@ pipeline.
 
 Publication therefore fails by default. To intentionally publish an **unsigned
 pre-release**, an administrator can set the protected GitLab CI/CD variable
-`ALLOW_UNSIGNED_RELEASE` to `true` before the protected-tag pipeline runs.
-The release notes identify the files as unsigned; remove the variable after
-use. Before enabling unattended releases, configure and test signing and a
-verification procedure, then replace this override with a mandatory signing
-and verification gate. The protected variable is an operational override, not
-a signing implementation.
+`ALLOW_UNSIGNED_RELEASE` to the exact tag and full commit SHA separated by `@`,
+for example `v0.1.0-rc1@0123456789012345678901234567890123456789`, before
+the protected-tag pipeline runs. An exception for another tag or commit does
+not authorize publication. The release notes identify the files as unsigned;
+remove the variable after use. The exception applies to any eligible pipeline
+for that same tag and commit while it is set. Before enabling unattended
+releases, configure and test signing and a verification procedure, then replace
+this override with a mandatory signing and verification gate. The protected
+variable is an operational override, not a signing implementation.
 
 For an unsigned release, downloading `SHA256SUMS` alongside the binaries and
 running `sha256sum -c --ignore-missing SHA256SUMS` checks for accidental

@@ -16,11 +16,17 @@ REQUIRED = frozenset({
 })
 
 
-def verify(tag, sha, tag_info, pipeline, jobs):
+def verify(tag, sha, tag_info, branch, pipeline, jobs):
     if not TAG.fullmatch(tag) or not SHA.fullmatch(sha):
         raise ValueError("invalid tag or commit SHA")
     if tag_info.get("protected") is not True or tag_info.get("commit", {}).get("id") != sha:
         raise ValueError("GitLab tag is unprotected or points to a different commit")
+    # Require the exact current protected default branch tip, independently
+    # of any ancestry assertion made by the candidate tag's own CI policy.
+    if (branch.get("name") != "main" or branch.get("default") is not True
+            or branch.get("protected") is not True
+            or branch.get("commit", {}).get("id") != sha):
+        raise ValueError("GitLab tag does not match the protected default branch tip")
     if (pipeline.get("ref") != tag or pipeline.get("sha") != sha
             or pipeline.get("source") != "push" or pipeline.get("tag") is not True
             or pipeline.get("status") not in {"success", "failed"}):
@@ -59,6 +65,7 @@ def main():
         raise ValueError("invalid tag or commit SHA")
     encoded = urllib.parse.quote(tag, safe="")
     tag_info = get("/repository/tags/" + encoded)
+    branch = get("/repository/branches/main")
     query = urllib.parse.urlencode({"ref": tag, "sha": sha, "source": "push", "per_page": 100})
     pipelines = get("/pipelines?" + query)
     if not pipelines:
@@ -69,7 +76,7 @@ def main():
     jobs = get(f"/pipelines/{pipeline_id}/jobs?per_page=100")
     if len(jobs) >= 100:
         raise ValueError("too many jobs to verify without pagination")
-    verify(tag, sha, tag_info, pipeline, jobs)
+    verify(tag, sha, tag_info, branch, pipeline, jobs)
     print(f"Verified GitLab pipeline {pipeline_id} for {tag} ({sha}).")
 
 

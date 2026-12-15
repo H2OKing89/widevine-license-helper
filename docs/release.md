@@ -25,6 +25,13 @@ documented override deliberately publishes unsigned assets. A mirrored tag
 does not automatically publish on GitHub. The separate GitHub workflow must be
 dispatched manually on the default branch and checks the protected GitLab tag,
 commit and completed pipeline before building and again before publishing. It
+requires the tag to point to both the current protected GitLab `main` tip and
+the GitHub workflow dispatch commit. If either branch advances, the workflow
+refuses to publish the older tag; historical releases need a separate verified
+process. This aligns the provenance commit with the source actually built and
+ensures the tag uses the policy at the protected branch tip. GitLab's branch
+protection settings must continue to block direct pushes.
+The workflow
 requires the named Go, repository, lint, secret, vulnerability and Trivy jobs
 and the release build to pass; the nonblocking Semgrep evaluation and GitLab's
 unsigned-publication gate may fail. Other failed or incomplete jobs block

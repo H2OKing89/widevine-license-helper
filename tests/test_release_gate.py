@@ -14,6 +14,10 @@ class ReleaseGate(unittest.TestCase):
         self.tag = "v0.1.0-rc1"
         self.sha = "a" * 40
         self.tag_info = {"protected": True, "commit": {"id": self.sha}}
+        self.branch = {
+            "name": "main", "default": True, "protected": True,
+            "commit": {"id": self.sha},
+        }
         self.pipeline = {
             "ref": self.tag, "sha": self.sha, "source": "push", "tag": True,
             "status": "failed",  # GitLab publication can fail its unsigned gate.
@@ -23,7 +27,7 @@ class ReleaseGate(unittest.TestCase):
         self.jobs.append({"name": "semgrep-evaluation", "status": "failed"})
 
     def check(self):
-        gate.verify(self.tag, self.sha, self.tag_info, self.pipeline, self.jobs)
+        gate.verify(self.tag, self.sha, self.tag_info, self.branch, self.pipeline, self.jobs)
 
     def test_verified_checks_allow_blocked_unsigned_publication(self):
         self.check()
@@ -57,6 +61,20 @@ class ReleaseGate(unittest.TestCase):
             self.check()
         self.setUp()
         self.tag_info["commit"]["id"] = "b" * 40
+        with self.assertRaises(ValueError):
+            self.check()
+
+    def test_tag_must_match_protected_default_branch_tip(self):
+        for key, bad in (("name", "other"), ("default", False), ("protected", False)):
+            with self.subTest(key=key):
+                original = self.branch[key]
+                self.branch[key] = bad
+                with self.assertRaises(ValueError):
+                    self.check()
+                self.branch[key] = original
+        # A previously reviewed release commit is insufficient once main has
+        # advanced: the tag must still match the authoritative policy tip.
+        self.branch["commit"]["id"] = "b" * 40
         with self.assertRaises(ValueError):
             self.check()
 
