@@ -1,0 +1,21 @@
+# Scheduled only. RENOVATE_TOKEN must be a protected, masked project variable;
+# this job does not need privileged mode or a Docker socket.
+renovate:
+  stage: test
+  image:
+    name: renovate/renovate:45.37.0
+    entrypoint: [""]
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "schedule" && $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH && $CI_COMMIT_REF_PROTECTED == "true" && $RENOVATE_SCHEDULE == "true"'
+  environment:
+    name: renovate
+    action: access
+  variables:
+    RENOVATE_PLATFORM: gitlab
+    RENOVATE_AUTODISCOVER: "false"
+    RENOVATE_BINARY_SOURCE: install
+    GOTOOLCHAIN: auto
+  script:
+    - test -n "${RENOVATE_TOKEN:-}" || { echo "RENOVATE_TOKEN is required" >&2; exit 1; }
+    - export RENOVATE_ENDPOINT="${CI_API_V4_URL}/"
+    - renovate "$CI_PROJECT_PATH"

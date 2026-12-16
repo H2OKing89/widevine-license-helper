@@ -1,0 +1,100 @@
+# The Docker executor (or an equivalent isolated executor with image support)
+# must be enabled for this project. Secrets are not needed for these checks.
+workflow:
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+    - if: '$CI_COMMIT_TAG'
+    - if: '$CI_PIPELINE_SOURCE == "push" && $CI_COMMIT_BRANCH && $CI_OPEN_MERGE_REQUESTS'
+      when: never
+    - if: '$CI_COMMIT_BRANCH'
+
+stages:
+  - test
+  - build
+  - release
+
+include:
+  - local: .gitlab/ci/release.yml
+  - local: .gitlab/ci/renovate.yml
+
+variables:
+  GOTOOLCHAIN: local
+  GOCACHE: /tmp/go-build-cache
+
+go-test:
+  stage: test
+  image:
+    name: golang:1.26.12-bookworm
+    docker:
+      user: "65534:65534"
+  variables:
+    GOPROXY: "off"
+    GOSUMDB: "off"
+  script:
+    - test -z "$(gofmt -l .)"
+    - bash scripts/check_go_toolchain.sh
+    - go test -buildvcs=false -race -count=1 ./...
+    - go vet -buildvcs=false ./...
+
+repository-tests:
+  stage: test
+  image: golang:1.26.12-bookworm
+  variables:
+    GOPROXY: "off"
+    GOSUMDB: "off"
+  before_script:
+    - apt-get update && apt-get install -y --no-install-recommends python3
+  script:
+    - python3 -m unittest discover -s tests -v
+    - python3 scripts/check_repo.py
+
+golangci-lint:
+  stage: test
+  image: golangci/golangci-lint:v2.15.0
+  variables:
+    GOPROXY: "off"
+    GOSUMDB: "off"
+  script:
+    - golangci-lint run --timeout=5m
+
+gitleaks:
+  stage: test
+  image:
+    name: ghcr.io/gitleaks/gitleaks:v8.30.1
+    entrypoint: [""]
+  variables:
+    GIT_DEPTH: "0"
+  script:
+    - gitleaks git --config .gitleaks.toml --redact --no-banner --exit-code 1 --log-opts=--all .
+
+govulncheck:
+  stage: test
+  image: golang:1.26.12-bookworm
+  script:
+    - bash scripts/check_go_toolchain.sh
+    - go install golang.org/x/vuln/cmd/govulncheck@v1.10.0
+    - /go/bin/govulncheck ./...
+
+trivy:
+  stage: test
+  image:
+    name: aquasec/trivy:0.76.2
+    entrypoint: [""]
+  script:
+    # A filesystem scan covers dependency manifests and misconfiguration;
+    # govulncheck also checks reachable Go standard-library vulnerabilities.
+    - trivy fs --scanners vuln,misconfig --severity HIGH,CRITICAL --exit-code 1 --no-progress .
+
+# Evaluation only: publish the findings as an artifact without blocking MRs
+# while the rules' signal and operational costs are assessed.
+semgrep-evaluation:
+  stage: test
+  image: semgrep/semgrep:1.189.0
+  allow_failure: true
+  script:
+    - semgrep scan --config p/golang --metrics=off --error --json --output semgrep.json .
+  artifacts:
+    when: always
+    paths:
+      - semgrep.json
+    expire_in: 1 week

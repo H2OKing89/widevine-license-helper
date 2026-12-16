@@ -1,14 +1,16 @@
-name: Release
+name: GitLab-gated release
 
-# Builds and publishes pre-release binaries when a pre-release tag such as
-# v0.1.0-rc1 is pushed. Plain version tags (v0.1.0) deliberately do not match:
-# the first stable release waits until the protocol is agreed and both provider
-# paths are verified live. See docs/release.md.
+# Mirrored tags do not automatically publish. A maintainer dispatches this
+# workflow only after the matching protected GitLab tag pipeline has finished.
+# Plain stable versions remain disabled until the gates in docs/release.md.
 
 on:
-  push:
-    tags:
-      - 'v[0-9]+.[0-9]+.[0-9]+-*'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Protected GitLab pre-release tag to build
+        required: true
+        type: string
 
 permissions:
   contents: read
@@ -17,6 +19,7 @@ jobs:
   release:
     name: Build, attest and publish
     runs-on: ubuntu-latest
+    if: github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
     permissions:
       contents: write      # create the release and upload assets
       id-token: write      # sign build provenance
@@ -25,16 +28,41 @@ jobs:
       # Use the toolchain installed below instead of downloading one.
       GOTOOLCHAIN: local
     steps:
-      - name: Check out repository
+      - name: Check out release gate from the dispatch commit
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          ref: ${{ github.sha }}
           persist-credentials: false
+          fetch-depth: 0
+      - name: Verify canonical GitLab checks
+        id: gate
+        env:
+          TAG: ${{ inputs.tag }}
+        run: |
+          set -euo pipefail
+          if [[ ! "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+-[0-9A-Za-z.-]+$ ]]; then
+            echo 'Invalid pre-release tag' >&2
+            exit 1
+          fi
+          sha=$(git rev-parse --verify "refs/tags/$TAG^{commit}")
+          bash scripts/check_release_identity.sh "$sha" "$GITHUB_SHA"
+          python3 scripts/check_gitlab_release.py "$TAG" "$sha"
+          cp scripts/check_gitlab_release.py "$RUNNER_TEMP/check_gitlab_release.py"
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
+      - name: Check out verified release commit
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ steps.gate.outputs.sha }}
+          persist-credentials: false
+          fetch-depth: 0
       - name: Set up Go
         uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
-          go-version-file: go.mod
-          check-latest: true
+          go-version-file: .go-version
+          check-latest: false
           cache: false
+      - name: Verify scanned Go toolchain version
+        run: bash scripts/check_go_toolchain.sh
       - name: Test before building
         run: go test -buildvcs=false -race -count=1 ./...
       - name: Build all targets
@@ -51,9 +79,12 @@ jobs:
       - name: Publish pre-release
         env:
           GH_TOKEN: ${{ github.token }}
-          TAG: ${{ github.ref_name }}
+          TAG: ${{ inputs.tag }}
+          VERIFIED_SHA: ${{ steps.gate.outputs.sha }}
         run: |
           set -euo pipefail
+          python3 "$RUNNER_TEMP/check_gitlab_release.py" "$TAG" "$VERIFIED_SHA"
+          test "$(gh api "repos/$GITHUB_REPOSITORY/commits/$TAG" --jq .sha)" = "$VERIFIED_SHA"
           # Per-target .sha256 files are folded into SHA256SUMS, not uploaded.
           gh release create "$TAG" dist/widevine-license-helper-linux-amd64 dist/widevine-license-helper-linux-arm64 \
             dist/widevine-license-helper-darwin-amd64 dist/widevine-license-helper-darwin-arm64 dist/SHA256SUMS \
