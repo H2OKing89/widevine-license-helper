@@ -34,3 +34,20 @@ The GitLab job uploads assets to the generic package registry. Keep backing
 packages for as long as the release is available; job artifacts expire after one
 week. If an upload fails, inspect the release and package assets before retrying.
 GitHub mirroring copies Git refs, not release assets or signatures.
+
+## Key loss or compromise
+
+If the private key is lost or suspected compromised, stop publishing and
+announce the revoked fingerprint through a trusted channel independent of the
+downloads. Tell users not to trust artifacts or build metadata signed by that
+fingerprint until each affected release is independently checked and replaced.
+When the time of compromise is unknown, treat all releases signed with that key
+as potentially affected. Changing the CI variable alone does not revoke a key
+already trusted by downloaders.
+
+Create a new key, update the protected CI variable and public key through a
+reviewed change, and distribute its fingerprint independently. A tag's checkout
+fixes its public key: if its key is retired before publication, do not move the
+tag or retry it with the new key. Create a new reviewed commit and pre-release
+tag instead. Inspect any partial packages or release links from the failed run
+and remove or clearly mark affected artifacts as appropriate.

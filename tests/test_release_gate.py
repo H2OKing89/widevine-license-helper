@@ -87,6 +87,10 @@ class ReleaseGate(unittest.TestCase):
                     self.check()
                 self.pipeline[key] = original
 
+        self.pipeline["status"] = "failed"
+        with self.assertRaises(ValueError):
+            self.check()
+
     def test_unfinished_publication_and_stable_tags_fail(self):
         next(job for job in self.jobs if job["name"] == "release_publish")["status"] = "running"
         with self.assertRaises(ValueError):
