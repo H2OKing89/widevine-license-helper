@@ -44,6 +44,14 @@ build-provenance attestations. It needs a working GitHub runner and read access
 to the GitLab API; verify the release and attestation rather than assuming
 either exists.
 
+The old GitHub workflow at `.github/workflows/release.yml` is disabled at the
+repository level because historical tags can contain its tag-push trigger.
+Keep it disabled even after the new `.github/workflows/gitlab-release.yml` is
+merged and registered as a separate workflow. Before dispatching a release,
+verify that the new workflow has a distinct ID and is enabled, and that the
+old workflow remains disabled. A repository administrator can re-enable the old
+workflow, which would restore the historical automatic publication path.
+
 ## Verifying a download
 
 For GitLab releases, see [GitLab release setup](gitlab-release.md). For a
@@ -71,7 +79,7 @@ attestation identifies where it was built. Neither says the code is correct.
    ```
 
 3. Check the completed GitLab tag pipeline. Once the tag has mirrored to
-   GitHub, an authorized maintainer may manually run the GitHub `Release`
+   GitHub, an authorized maintainer may manually run the GitHub `GitLab-gated release`
    workflow on the default branch and supply that exact pre-release tag.
    Check its result and verify the downloaded binary and attestation. Mirroring
    does not copy release assets or attestations.

@@ -1,4 +1,4 @@
-name: Release
+name: GitLab-gated release
 
 # Mirrored tags do not automatically publish. A maintainer dispatches this
 # workflow only after the matching protected GitLab tag pipeline has finished.
