@@ -2,7 +2,7 @@
 
 ## Reporting a vulnerability
 
-Please do not open a public issue containing a security vulnerability, account information, credentials, or content keys. Report it privately through GitHub's private vulnerability reporting: open the repository's **Security** tab and choose **Report a vulnerability**. If that is unavailable, contact the maintainer privately.
+Please do not open a public issue containing a security vulnerability, account information, credentials, or content keys. Report it privately through [GitHub's private vulnerability reporting](https://github.com/H2OKing89/widevine-license-helper/security/advisories/new). If that is unavailable, contact the maintainer through a private channel you already trust; do not post sensitive details in a public issue. Include the affected version and a minimal synthetic reproduction, not real credentials or content keys.
 
 ## Scope and precautions
 

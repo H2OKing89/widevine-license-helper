@@ -5,6 +5,20 @@ The code is laid out as follows:
 - `cmd/widevine-license-helper/` holds the executable and its tests.
 - `internal/transport/` holds the size-bounded JSON Lines reader and writer.
 - `internal/decryptlabs/` holds the provider adapter.
+- `internal/strictjson/` validates JSON shared by the executable and adapter.
+
+## Build from source
+
+Install Go 1.26 or later, then run `scripts/build.sh [OUTPUT_DIR]`. By default the
+script uses Go 1.26.12, `-trimpath` and `CGO_ENABLED=0`, and writes the binary
+and its SHA-256 file to `dist/`. `GOTOOLCHAIN` overrides the toolchain. Set
+`GOOS` and `GOARCH` for a cross-build; target names then include the platform.
+Local outputs are not signed. For signed downloads and their limits, see
+[GitLab release verification](gitlab-release.md#verify-a-gitlab-download).
+
+The beginner download and setup path is in [getting started](getting-started.md).
+
+## Checks
 
 All checks run offline with synthetic data. No credentials, Audible account or network access are needed.
 
@@ -37,7 +51,9 @@ the GitHub release workflow uses and verifies the same pin. Update `.go-version`
 the GitLab Go images and the default in `scripts/build.sh` together; an isolated
 Renovate update can leave these checks failing until the versions are aligned.
 
-The command tests run the real entry point in a subprocess with a fake provider that exists only in `_test.go` files. The production binary contains no fake-provider path.
+The tests use subprocesses with fake providers that exist only in `_test.go`
+files, and separately build and exercise the real entry point without a live
+provider. The production binary contains no fake-provider path.
 
 The diagnostics tests generate disposable random values for every sensitive item:
 

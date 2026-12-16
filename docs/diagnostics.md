@@ -1,5 +1,9 @@
 # Diagnostics
 
+Need help getting started? Use the [Linux setup guide](getting-started.md) or
+[troubleshooting](troubleshooting.md). The reference below describes an optional
+feature; you do not need it for ordinary setup.
+
 The helper can write a small diagnostic record of each session to a private directory. It is **off by default**; with it off, nothing is written and behavior is unchanged. It never writes to stdout (reserved for the protocol) or stderr (which audible-rs discards).
 
 ## Opting in
@@ -48,7 +52,7 @@ Each line is a JSON object:
 | `step` | On `provider_call`: `get_request` or `decrypt_response`. |
 | `branch` | `cached_keys` or `challenge`. |
 | `outcome` | `ok` or `error`; on `session_end` also `setup_only` (input ended after `check`) or `cancelled` (input ended while waiting for `license_response`). |
-| `error` | One of the [error codes](../README.md#errors), or `stdout_failed` (a protocol frame couldn't be written). |
+| `error` | One of the [error codes](protocol.md#errors), or `stdout_failed` (a protocol frame couldn't be written). |
 | `stage` | On a failed `session_end`: `check`, `start`, `config`, `get_request`, `license_response`, `decrypt_response` or `output`. |
 | `http_status` | On a failed `provider_call`: the provider's non-200 HTTP status, if any. Only values from 100 to 599 are recorded. |
 | `duration_ms` | On `provider_call`: time for that provider call. On `session_end`: time since the helper started reading input, which also includes any wait for `check` before the file was opened. Capped at one hour. |

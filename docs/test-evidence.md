@@ -2,6 +2,18 @@
 
 Live and synthetic evidence are kept separate here. Neither alone establishes everything; the gaps are listed.
 
+## Published alpha
+
+GitLab built and published `v0.1.0-alpha.1` from commit
+`5124bad29a791f7308bfd09f3e4d3c43a2efcfa8` in
+[pipeline 193](https://gitlab.qking.dev/quentin/widevine-license-helper/-/pipelines/193).
+Its checks passed, and all four published binaries and the build metadata were
+downloaded and checked against the signed checksum list. The signature was
+verified with the project public key. This verifies the release files against
+that key; it is not independent build provenance, a live provider test, or a
+macOS runtime test. Anonymous downloads worked with curl; a Python-urllib user
+agent received HTTP 403 during the release check.
+
 ## Earlier live test
 
 One live test used audible-rs commit `85778fc5a2de761970fe024ea9d1ed7f07df5498` and this helper at commit `a787dfe8138bc99bf0e4031f332385c67a95a78f`, which predates the optional diagnostics:
@@ -29,7 +41,11 @@ audible-rs `v0.1.0-alpha.13` and a helper built from commit `41d44c7a3130a23eab8
 
 ## Synthetic tests
 
-- **This repository:** the Go test suite runs the real helper entry point in a subprocess, using an in-memory fake provider and generated values only. This includes the diagnostics tests described in [development.md](development.md).
+- **This repository:** subprocess tests run the session with an in-memory fake
+  provider and generated values. A separate production-binary test exercises
+  the real entry point through setup and configuration failure without a live
+  provider. This includes the diagnostics tests described in
+  [development.md](development.md).
 - **Cross-process with audible-rs:** a private harness, not part of either repository, runs 23 cross-process tests: audible-rs `85778fc` against a Go test build of this helper, with a loopback stand-in for Audible and an in-memory provider. It passed 23 of 23 with the helper at `a787dfe`. With the optional diagnostics change applied, it passed 23 of 23 again, both with diagnostics off and with diagnostics enabled.
   - In the enabled run, `WIDEVINE_HELPER_DIAGNOSTICS_DIR` was set only in the test process environment. It reached the helper through audible-rs's bridge and its `sh -c` launch.
   - Each of the 17 helper processes wrote one schema-valid file, and 16 were complete.

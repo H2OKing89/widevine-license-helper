@@ -23,6 +23,10 @@ openssl dgst -sha256 -verify release-signing-public.pub -signature SHA256SUMS.si
 sha256sum -c SHA256SUMS
 ```
 
+For `v0.1.0-alpha.1`, the SHA-256 fingerprint of the DER-encoded public key is
+`29b53b9b33c1e07c84c5e960eea7aa126c2a5ee5c957a6cdace620d687b1bc57`.
+Confirm it independently; this document and the key are in the same repository.
+
 Run these commands with all release files in the current directory. Confirm the
 tag, commit, pipeline and Go version in `BUILDINFO.txt` match expectations. The
 signature authenticates the checksum list and the included build metadata as

@@ -1,15 +1,15 @@
 # Self-hosted Renovate
 
 The Renovate configuration opens dependency-update merge requests; it does not
-merge them. Its pipeline job is prepared but disabled until an administrator
-sets up a token and a schedule. It runs only on a scheduled pipeline for the
+merge them. A scoped token and daily schedule have been prepared, but the
+schedule is paused. The job runs only on a scheduled pipeline for the
 protected default branch when `RENOVATE_SCHEDULE=true`. It fails if its protected
 `RENOVATE_TOKEN` is missing, and processes this project only.
 
 ## Setup
 
-1. Create a project access token for this project with the Developer role and
-   the `api` scope. Keep its expiry and owner recorded so it can be rotated.
+1. The prepared project access token has the Developer role and `api` scope,
+   and expires March 15, 2027. Track and rotate it before expiration.
    A dedicated bot account with the same minimum project access is another
    option. Do not allow the bot to push or merge to the protected default
    branch; maintainers review and merge its requests.
