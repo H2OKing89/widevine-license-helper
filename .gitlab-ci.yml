@@ -43,7 +43,7 @@ repository-tests:
     GOPROXY: "off"
     GOSUMDB: "off"
   before_script:
-    - apt-get update && apt-get install -y --no-install-recommends python3
+    - apt-get update && apt-get install -y --no-install-recommends python3 openssl
   script:
     - python3 -m unittest discover -s tests -v
     - python3 scripts/check_repo.py

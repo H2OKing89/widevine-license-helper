@@ -1,45 +1,53 @@
 # GitLab release pipeline
 
-This repository's release pipeline is prepared for protected pre-release tags
-such as `v0.1.0-rc1`. A plain stable tag does not match the rules: keep the
-stable-release gates in [release.md](release.md) until they are met.
+Protected pre-release tags such as `v0.1.0-alpha.1` run the normal checks and
+build Linux and macOS binaries for amd64 and arm64. Stable tags do not publish;
+the stable-release gates in [release.md](release.md) still apply.
 
-The pipeline runs the normal checks, builds the Linux and macOS binaries for
-amd64 and arm64, and computes `SHA256SUMS`. Before building it checks that the
-tag points to a commit reachable from the default branch. The release job uses
-its GitLab job token to publish the files to the generic package registry and
-link them to a GitLab release. Protect the `v*` tag pattern and limit who can
-create tags, enable the package registry, and ensure the runner can execute
-container jobs and reach the registry. A GitHub repository mirror copies Git
-refs; it does not copy GitLab releases or generic-package files.
+The release job signs `SHA256SUMS` using the project release key and verifies the
+signature before publishing. `SHA256SUMS` covers the binaries and `BUILDINFO.txt`,
+which records the tag, commit, pipeline URL and Go version. The signing key is
+stored as the protected, masked `RELEASE_SIGNING_KEY_B64` GitLab variable scoped
+to the `release-signing` environment. Only protected-tag pipelines run the job.
+Restrict changes to CI configuration and access to the runner: either can expose
+the key. Keep a secure offline backup and rotate the key if it is compromised.
 
-## Signing and publication gate
+## Verify a GitLab download
 
-This pipeline does **not** currently produce signed build provenance. Public
-Sigstore keyless signing trusts GitLab.com and does not directly trust the
-self-managed instance. Configuring a project signing key, an independent
-Sigstore deployment, or GitLab's local-CA provenance feature requires an
-explicit trust and key-management setup. GitLab documents local-CA provenance
-as an experimental Ultimate-tier feature; it is not available on this Free
-instance, and the documented `glab` verifier does not verify local-CA
-attestations. Do not present checksums as proof of origin. The existing GitHub
-release workflow and its GitHub attestations are separate from this GitLab
-pipeline.
+Obtain `release-signing-public.pub` from a trusted copy of the repository, and
+independently verify its fingerprint through a trusted channel before use:
 
-Publication therefore fails by default. To intentionally publish an **unsigned
-pre-release**, an administrator can set the protected GitLab CI/CD variable
-`ALLOW_UNSIGNED_RELEASE` to the exact tag and full commit SHA separated by `@`,
-for example `v0.1.0-rc1@0123456789012345678901234567890123456789`, before
-the protected-tag pipeline runs. An exception for another tag or commit does
-not authorize publication. The release notes identify the files as unsigned;
-remove the variable after use. The exception applies to any eligible pipeline
-for that same tag and commit while it is set. Before enabling unattended
-releases, configure and test signing and a verification procedure, then replace
-this override with a mandatory signing and verification gate. The protected
-variable is an operational override, not a signing implementation.
+```sh
+openssl pkey -pubin -in release-signing-public.pub -outform DER | sha256sum
+openssl dgst -sha256 -verify release-signing-public.pub -signature SHA256SUMS.sig SHA256SUMS
+sha256sum -c SHA256SUMS
+```
 
-For an unsigned release, downloading `SHA256SUMS` alongside the binaries and
-running `sha256sum -c --ignore-missing SHA256SUMS` checks for accidental
-corruption only. It cannot authenticate either the files or their source.
-The release's GitLab package assets must be preserved for as long as the
-release is available; job artifacts alone expire after one week.
+Run these commands with all release files in the current directory. Confirm the
+tag, commit, pipeline and Go version in `BUILDINFO.txt` match expectations. The
+signature authenticates the checksum list and the included build metadata as
+statements made with this key. It is not independent SLSA provenance or proof
+that a trusted runner built the binaries. A public key downloaded from the same
+untrusted location as the release does not independently establish identity.
+
+The GitLab job uploads assets to the generic package registry. Keep backing
+packages for as long as the release is available; job artifacts expire after one
+week. If an upload fails, inspect the release and package assets before retrying.
+GitHub mirroring copies Git refs, not release assets or signatures.
+
+## Key loss or compromise
+
+If the private key is lost or suspected compromised, stop publishing and
+announce the revoked fingerprint through a trusted channel independent of the
+downloads. Tell users not to trust artifacts or build metadata signed by that
+fingerprint until each affected release is independently checked and replaced.
+When the time of compromise is unknown, treat all releases signed with that key
+as potentially affected. Changing the CI variable alone does not revoke a key
+already trusted by downloaders.
+
+Create a new key, update the protected CI variable and public key through a
+reviewed change, and distribute its fingerprint independently. A tag's checkout
+fixes its public key: if its key is retired before publication, do not move the
+tag or retry it with the new key. Create a new reviewed commit and pre-release
+tag instead. Inspect any partial packages or release links from the failed run
+and remove or clearly mark affected artifacts as appropriate.

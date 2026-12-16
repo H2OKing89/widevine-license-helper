@@ -19,9 +19,9 @@ Built for `linux` and `darwin` on `amd64` and `arm64` by `scripts/build.sh` (the
 - `widevine-license-helper-<os>-<arch>` for each target;
 - `SHA256SUMS` covering all four.
 
-The configurations run tests before building. The GitLab pipeline blocks
-publication by default because it does not yet generate signed provenance; its
-documented override deliberately publishes unsigned assets. A mirrored tag
+The configurations run tests before building. The GitLab pipeline signs the
+checksum list and build metadata; see [GitLab release setup](gitlab-release.md)
+for verification and the limits of that signature. A mirrored tag
 does not automatically publish on GitHub. The separate GitHub workflow must be
 dispatched manually on the default branch and checks the protected GitLab tag,
 commit and completed pipeline before building and again before publishing. It
@@ -35,8 +35,8 @@ built and establishes the policy tip only at the time it is sampled. GitLab's
 branch protection settings must continue to block direct pushes.
 The workflow
 requires the named Go, repository, lint, secret, vulnerability and Trivy jobs
-and the release build to pass; the nonblocking Semgrep evaluation and GitLab's
-unsigned-publication gate may fail. Other failed or incomplete jobs block
+and the release build and publication to pass; the nonblocking Semgrep
+evaluation may fail. Other failed or incomplete jobs block
 publication. Both hosts verify the exact Go patch version in `.go-version` for
 the GitLab vulnerability scan and release builds and the GitHub release build.
 The workflow is configured to generate signed GitHub
