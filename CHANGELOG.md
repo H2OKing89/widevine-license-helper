@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Sign GitLab release checksums and build metadata with a protected project key; verify the signature before publication.
 - Update the default and GitLab CI Go toolchain to 1.26.12 after a scan found reachable vulnerabilities in 1.26.11.
 - Document that audible-rs v0.1.0-alpha.13 includes the Widevine helper bridge, add setup guidance, and distinguish the later live cached-key branch test from the offline Alpha 13 setup check.
 - Set up the repository and document the proposed licensing-helper boundaries.

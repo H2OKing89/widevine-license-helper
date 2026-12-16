@@ -12,7 +12,7 @@ TAG = re.compile(r"v[0-9]+\.[0-9]+\.[0-9]+-[0-9A-Za-z.-]+\Z")
 SHA = re.compile(r"[0-9a-f]{40}\Z")
 REQUIRED = frozenset({
     "go-test", "repository-tests", "golangci-lint", "gitleaks",
-    "govulncheck", "trivy", "release_build",
+    "govulncheck", "trivy", "release_build", "release_publish",
 })
 
 
@@ -29,7 +29,7 @@ def verify(tag, sha, tag_info, branch, pipeline, jobs):
         raise ValueError("GitLab tag does not match the protected default branch tip")
     if (pipeline.get("ref") != tag or pipeline.get("sha") != sha
             or pipeline.get("source") != "push" or pipeline.get("tag") is not True
-            or pipeline.get("status") not in {"success", "failed"}):
+            or pipeline.get("status") != "success"):
         raise ValueError("GitLab pipeline is not a completed pipeline for the tag")
     by_name = {}
     for job in jobs:
@@ -37,18 +37,13 @@ def verify(tag, sha, tag_info, branch, pipeline, jobs):
         if name in by_name:
             raise ValueError("ambiguous duplicate job names")
         by_name[name] = job.get("status")
-        # Only the explicitly nonblocking evaluation and the intentionally
-        # gated publisher may fail. New failed jobs must not be ignored.
+        # Only the explicitly nonblocking evaluation may fail.
         if (job.get("status") != "success"
-                and name not in {"semgrep-evaluation", "release_publish"}):
+                and name != "semgrep-evaluation"):
             raise ValueError(f"GitLab job {name} did not pass")
     missing = sorted(name for name in REQUIRED if by_name.get(name) != "success")
     if missing:
         raise ValueError("required GitLab checks did not pass: " + ", ".join(missing))
-    # Unsigned GitLab publication intentionally fails unless explicitly enabled.
-    # Its failure cannot stand in for success of any of the required checks.
-    if by_name.get("release_publish") not in {"success", "failed"}:
-        raise ValueError("GitLab release job has not finished")
 
 
 def get(path):

@@ -20,16 +20,15 @@ class ReleaseGate(unittest.TestCase):
         }
         self.pipeline = {
             "ref": self.tag, "sha": self.sha, "source": "push", "tag": True,
-            "status": "failed",  # GitLab publication can fail its unsigned gate.
+            "status": "success",
         }
         self.jobs = [{"name": name, "status": "success"} for name in gate.REQUIRED]
-        self.jobs.append({"name": "release_publish", "status": "failed"})
         self.jobs.append({"name": "semgrep-evaluation", "status": "failed"})
 
     def check(self):
         gate.verify(self.tag, self.sha, self.tag_info, self.branch, self.pipeline, self.jobs)
 
-    def test_verified_checks_allow_blocked_unsigned_publication(self):
+    def test_verified_checks_allow_signed_publication(self):
         self.check()
 
     def test_each_required_check_is_mandatory(self):
@@ -89,7 +88,7 @@ class ReleaseGate(unittest.TestCase):
                 self.pipeline[key] = original
 
     def test_unfinished_publication_and_stable_tags_fail(self):
-        self.jobs[-2]["status"] = "running"
+        next(job for job in self.jobs if job["name"] == "release_publish")["status"] = "running"
         with self.assertRaises(ValueError):
             self.check()
         self.setUp()

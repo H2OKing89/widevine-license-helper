@@ -28,19 +28,19 @@ release_build:
 release_publish:
   stage: release
   image: registry.gitlab.com/gitlab-org/cli:v1.130.0
+  environment:
+    name: release-signing
+    action: access
   variables:
     GLAB_ENABLE_CI_AUTOLOGIN: "true"
   rules:
     - if: '$CI_COMMIT_TAG =~ /^v[0-9]+\.[0-9]+\.[0-9]+-[0-9A-Za-z.-]+$/ && $CI_COMMIT_REF_PROTECTED == "true"'
   script:
+    - apk add --no-cache openssl
     - |
       set -eu
-      if [ -z "${CI_COMMIT_TAG:-}" ] || [ -z "${CI_COMMIT_SHA:-}" ] ||
-         [ "${ALLOW_UNSIGNED_RELEASE:-}" != "${CI_COMMIT_TAG}@${CI_COMMIT_SHA}" ]; then
-        echo "Refusing publication: signed provenance is not configured. An unsigned exception must match this tag and commit exactly." >&2
-        exit 1
-      fi
-      notes="Pre-release. Widevine helper contract 1. macOS binaries are cross-compiled and have not been tested on a Mac. The checksums are unsigned; no signed build provenance is provided."
+      sh scripts/sign_release.sh
+      notes="Early alpha. Widevine helper contract 1. A live cached-key path has been observed on branch builds; a fresh license exchange and a live session with audible-rs v0.1.0-alpha.13 remain unverified. macOS binaries are cross-compiled and have not been tested on a Mac. SHA256SUMS and build metadata are signed; see docs/gitlab-release.md for verification and limitations."
       glab release create "$CI_COMMIT_TAG" \
         dist/* \
         --no-update --use-package-registry --name "$CI_COMMIT_TAG" --ref "$CI_COMMIT_SHA" \
