@@ -370,11 +370,12 @@ audible account list
 audible config get accounts.android-helper.widevine_helper
 ```
 
-- If it prints any command that runs `widevine-license-helper` (the step 6 command, or one with extra settings such as `WIDEVINE_HELPER_DIAGNOSTICS_DIR=`), remove that registration: `audible account widevine remove --account android-helper`.
-- If it prints a command and you are not sure whether it runs this helper, stop and find out before deleting anything.
+- If it prints a command that runs the program in `~/.local/bin` (written as `$HOME/.local/bin/widevine-license-helper` or with your home folder spelled out, such as `/home/you/.local/bin/widevine-license-helper`), remove that registration: `audible account widevine remove --account android-helper`. This includes the step 6 command and versions of it with extra settings such as `WIDEVINE_HELPER_DIAGNOSTICS_DIR=`.
+- If it prints a command that runs a helper installed somewhere else (for example `/opt/widevine-license-helper`), leave it alone; this uninstall does not touch that copy.
+- If it prints a command and you are not sure which program it runs (for example, it calls a script or another name), stop and find out before deleting anything.
 - If it prints `… is not set`, that account does not use the helper (it may use a local `.wvd` CDM instead). Do **not** run `widevine remove` for it, because that would remove its CDM setting.
 
-Only when no account prints the helper command any more, delete the program:
+Only when no account prints a command that runs the program in `~/.local/bin` any more, delete it:
 
 ```sh
 rm -f "$HOME/.local/bin/widevine-license-helper" "$HOME/.local/bin/widevine-license-helper.previous" && echo 'UNINSTALLED'
