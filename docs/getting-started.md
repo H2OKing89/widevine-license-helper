@@ -363,15 +363,21 @@ You must see `INSTALLED FILE OK`. If you see `STOP` after `REPLACED`, run Roll b
 mv -f "$HOME/.local/bin/widevine-license-helper.previous" "$HOME/.local/bin/widevine-license-helper"
 ```
 
-**Uninstall:**
+**Uninstall:** first find every audible-rs account that uses the helper, because removing the program while an account still points to it breaks that account's Widevine downloads. List your accounts, then check each one, replacing `android-helper` with each account name:
 
 ```sh
-audible account widevine remove --account android-helper &&
-rm -f "$HOME/.local/bin/widevine-license-helper" "$HOME/.local/bin/widevine-license-helper.previous" &&
-echo 'UNINSTALLED'
+audible account list
+audible config get accounts.android-helper.widevine_helper
 ```
 
-You should see `UNINSTALLED`. If the `audible` command fails, the program is left in place so the account is not left pointing at a missing helper; fix the audible-rs error first.
+- If it prints the helper command from step 6, remove that registration: `audible account widevine remove --account android-helper`.
+- If it prints `… is not set`, that account does not use the helper (it may use a local `.wvd` CDM instead). Do **not** run `widevine remove` for it, because that would remove its CDM setting.
+
+Only when no account prints the helper command any more, delete the program:
+
+```sh
+rm -f "$HOME/.local/bin/widevine-license-helper" "$HOME/.local/bin/widevine-license-helper.previous" && echo 'UNINSTALLED'
+```
 
 If you created `android-helper` in step 0 only for this helper, `audible account logout --account android-helper` deregisters that device with Amazon and deletes the account from audible-rs. `audible account remove` does not deregister the device.
 

@@ -22,17 +22,19 @@ A session with a fresh license exchange looks like this (`→` is audible-rs to 
 
 ## Errors
 
-On failure the helper writes one error message and exits with status 1:
+On failure the helper tries to write one error message and exits with status 1:
 
 ```text
 ← {"version":1,"message":"error","error_code":"provider_unavailable"}
 ```
 
+If writing to stdout fails, the helper exits with status 1 without a complete error message. Clients must treat end of output, or an incomplete line, followed by a nonzero exit as a failure too.
+
 | `error_code` | Meaning |
 | --- | --- |
 | `invalid_request` | A malformed, out-of-order or unexpected message from audible-rs, including a PSSH box or license that fails validation. |
 | `helper_configuration_error` | Missing or unsafe config file, bad settings, an unsupported platform, or the provider reported invalid credentials (HTTP 401). |
-| `provider_unavailable` | Network failure, timeout, a redirect (3xx; redirects are not followed), rate limiting (HTTP 408/429) or a provider server error (5xx). |
+| `provider_unavailable` | Network failure, timeout (including HTTP 408), a redirect (3xx; redirects are not followed), rate limiting (HTTP 429) or a provider server error (5xx). |
 | `provider_rejected` | The provider declined the request, including HTTP 403 and other 4xx statuses not listed above. |
 | `invalid_provider_response` | The provider's reply was malformed, ambiguous or too large. |
 
