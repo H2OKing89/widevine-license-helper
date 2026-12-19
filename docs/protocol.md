@@ -28,7 +28,7 @@ On failure the helper tries to write one error message and exits with status 1:
 ← {"version":1,"message":"error","error_code":"provider_unavailable"}
 ```
 
-If writing to stdout fails, the helper exits with status 1 without a complete error message. Clients must treat end of output, or an incomplete line, followed by a nonzero exit as a failure too.
+If writing to stdout fails, the helper exits without a complete error message: with status 1, or, if the stdout pipe was closed, terminated by `SIGPIPE` (the Go runtime's default). Clients must treat end of output or an incomplete line, followed by a nonzero exit status or termination by a signal, as a failure too.
 
 | `error_code` | Meaning |
 | --- | --- |

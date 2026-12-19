@@ -370,7 +370,8 @@ audible account list
 audible config get accounts.android-helper.widevine_helper
 ```
 
-- If it prints the helper command from step 6, remove that registration: `audible account widevine remove --account android-helper`.
+- If it prints any command that runs `widevine-license-helper` (the step 6 command, or one with extra settings such as `WIDEVINE_HELPER_DIAGNOSTICS_DIR=`), remove that registration: `audible account widevine remove --account android-helper`.
+- If it prints a command and you are not sure whether it runs this helper, stop and find out before deleting anything.
 - If it prints `… is not set`, that account does not use the helper (it may use a local `.wvd` CDM instead). Do **not** run `widevine remove` for it, because that would remove its CDM setting.
 
 Only when no account prints the helper command any more, delete the program:
