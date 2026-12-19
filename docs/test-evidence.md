@@ -6,7 +6,7 @@ Live and synthetic evidence are kept separate here. Neither alone establishes ev
 
 GitLab built and published `v0.1.0-alpha.1` from commit
 `5124bad29a791f7308bfd09f3e4d3c43a2efcfa8` in
-[pipeline 193](https://gitlab.qking.dev/quentin/widevine-license-helper/-/pipelines/193).
+[pipeline 193](https://gitlab.qking.dev/H2OKing/widevine-license-helper/-/pipelines/193).
 Its checks passed, and all four published binaries and the build metadata were
 downloaded and checked against the signed checksum list. The signature was
 verified with the project public key. This verifies the release files against

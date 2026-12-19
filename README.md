@@ -2,7 +2,7 @@
 
 Widevine License Helper is a small program that works with [audible-rs](https://github.com/mkb79/audible-rs) to obtain Widevine license keys through a Decrypt Labs account. audible-rs runs the helper when it needs it; this is not a standalone app or a replacement for Audible.
 
-**Current release: [v0.1.0-alpha.1](https://gitlab.qking.dev/quentin/widevine-license-helper/-/releases/v0.1.0-alpha.1).** This is an early test release. A provider cached-key response has worked in a live test with an audible-rs branch build. A fresh license exchange and a live session using audible-rs v0.1.0-alpha.13 have not been verified. See [test evidence](docs/test-evidence.md) for details.
+**Current release: [v0.1.0-alpha.1](https://gitlab.qking.dev/H2OKing/widevine-license-helper/-/releases/v0.1.0-alpha.1).** This is an early test release. A provider cached-key response has worked in a live test with an audible-rs branch build. A fresh license exchange and a live session using audible-rs v0.1.0-alpha.13 have not been verified. See [test evidence](docs/test-evidence.md) for details.
 
 ## Start here
 
@@ -16,8 +16,8 @@ The setup uses a terminal and a private configuration file. The helper does not 
 ## More information
 
 - [Troubleshooting](docs/troubleshooting.md) and [optional diagnostics](docs/diagnostics.md)
-- [Release downloads](https://gitlab.qking.dev/quentin/widevine-license-helper/-/releases), [release verification](docs/gitlab-release.md), and [changelog](CHANGELOG.md)
+- [Release downloads](https://gitlab.qking.dev/H2OKing/widevine-license-helper/-/releases), [release verification](docs/gitlab-release.md), and [changelog](CHANGELOG.md)
 - [Build from source and development](docs/development.md), [protocol reference](docs/protocol.md), [design](docs/design.md), and [provider adapter notes](internal/decryptlabs/README.md)
 - [Contributing](CONTRIBUTING.md) and [private vulnerability reporting](SECURITY.md)
 
-The canonical repository is on [GitLab](https://gitlab.qking.dev/quentin/widevine-license-helper); [GitHub](https://github.com/H2OKing89/widevine-license-helper) is a mirror. This independent project is not affiliated with Audible or Decrypt Labs. Licensed under [MIT](LICENSE).
+The canonical repository is on [GitLab](https://gitlab.qking.dev/H2OKing/widevine-license-helper); [GitHub](https://github.com/H2OKing89/widevine-license-helper) is a mirror. This independent project is not affiliated with Audible or Decrypt Labs. Licensed under [MIT](LICENSE).
