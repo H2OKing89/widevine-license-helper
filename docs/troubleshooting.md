@@ -57,9 +57,9 @@ If the error appears only when downloading (step 7), check the following in orde
 6. `scheme` is exactly one of `ChromeCDM`, `L3`, `Widevine`, `L1`, `L2`.
 7. `get_cached_keys` is `true` or `false` without quotes, or left out.
 8. The certificate is one unbroken line of standard padded base64, with no spaces or line breaks.
-9. The API key is not empty and has no accented letters, curly quotes or line breaks.
-10. For `L1` or `L2`, `service` is not empty.
-11. If everything above checks out, the provider rejected the key (HTTP 401). Check it with the provider.
+9. The API key is not empty, at most 4096 characters, and has no accented letters, curly quotes or line breaks.
+10. For `L1` or `L2`, `service` is not empty. `service` is at most 4096 characters and `scheme` at most 128.
+11. If everything above checks out, the provider may have rejected the key (HTTP 401), but a local check can fail with the same error. To tell them apart, turn on [diagnostics](diagnostics.md) and repeat the download: a failed `provider_call` record with `http_status` 401 means the provider rejected the key, so check it with the provider. No such record means the helper stopped before contacting the provider; recheck the items above.
 
 The helper does not check the folders above the file. To spot a folder other users can write to, run `namei -l "$HOME/.config/widevine-license-helper/config.json"`: no folder you own should show `w` in the 6th or 9th character.
 
@@ -100,6 +100,6 @@ Some errors come from audible-rs rather than the helper and contain no helper er
 
 ## Asking for help safely
 
-Open an issue on the project's [GitLab issue tracker](https://gitlab.qking.dev/H2OKing/widevine-license-helper/-/issues). You need to be signed in to GitLab.
+Open an issue on the project's [GitHub issue tracker](https://github.com/H2OKing89/widevine-license-helper/issues). You need a GitHub account.
 
 Share the helper version (`v0.1.0-alpha.1` if you installed this release), audible-rs version, Linux distribution and processor type, the step number, and the fixed error code. Do **not** post API keys, configuration files, certificates, `.wvd` or `.wvkey` files, content keys, PSSH data, challenges, license responses, signed URLs, or raw authenticated logs. Diagnostics are [optional and off by default](diagnostics.md); review any file before sharing it. Report vulnerabilities privately as described in [SECURITY.md](../SECURITY.md).

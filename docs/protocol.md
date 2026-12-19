@@ -1,7 +1,7 @@
 # Protocol reference
 
 
-Each message is one UTF-8 JSON object per line, at most 1 MiB including the newline, in the form `{"version":1,"message":"...","data":{...}}`. Binary values are standard padded base64.
+Each message is one UTF-8 JSON object per line, at most 1 MiB including the newline. Requests and successful responses have the form `{"version":1,"message":"...","data":{...}}`. An error from the helper has no `data`; it is `{"version":1,"message":"error","error_code":"..."}` (see [Errors](#errors)). Binary values are standard padded base64.
 
 A session with a fresh license exchange looks like this (`→` is audible-rs to helper, `←` is helper to audible-rs):
 
@@ -30,9 +30,9 @@ On failure the helper writes one error message and exits with status 1:
 
 | `error_code` | Meaning |
 | --- | --- |
-| `invalid_request` | A malformed, out-of-order or unexpected message from audible-rs. |
+| `invalid_request` | A malformed, out-of-order or unexpected message from audible-rs, including a PSSH box or license that fails validation. |
 | `helper_configuration_error` | Missing or unsafe config file, bad settings, an unsupported platform, or the provider reported invalid credentials (HTTP 401). |
-| `provider_unavailable` | Network failure, timeout, rate limiting (HTTP 408/429) or a provider server error. |
+| `provider_unavailable` | Network failure, timeout, a redirect (3xx; redirects are not followed), rate limiting (HTTP 408/429) or a provider server error (5xx). |
 | `provider_rejected` | The provider declined the request, including HTTP 403 and other 4xx statuses not listed above. |
 | `invalid_provider_response` | The provider's reply was malformed, ambiguous or too large. |
 
