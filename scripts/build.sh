@@ -18,7 +18,7 @@
 set -euo pipefail
 
 NAME=widevine-license-helper
-export GOTOOLCHAIN="${GOTOOLCHAIN:-go1.26.12}"
+export GOTOOLCHAIN="${GOTOOLCHAIN:-go1.27.5}"
 export CGO_ENABLED=0
 export GOWORK=off
 

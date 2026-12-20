@@ -10,7 +10,7 @@ The code is laid out as follows:
 ## Build from source
 
 Install Go 1.26 or later, then run `scripts/build.sh [OUTPUT_DIR]`. By default the
-script uses Go 1.26.12, `-trimpath` and `CGO_ENABLED=0`, and writes the binary
+script uses the Go version in `.go-version`, `-trimpath` and `CGO_ENABLED=0`, and writes the binary
 and its SHA-256 file to `dist/`. `GOTOOLCHAIN` overrides the toolchain. Set
 `GOOS` and `GOARCH` for a cross-build; target names then include the platform.
 Local outputs are not signed. For signed downloads and their limits, see
@@ -39,11 +39,11 @@ CI also runs these, which need network access to fetch the tools (versions are p
 
 ```sh
 golangci-lint run ./...                         # configured in .golangci.yml
-GOTOOLCHAIN=go1.26.12 govulncheck ./...         # Go vulnerability database
+GOTOOLCHAIN=go$(cat .go-version) govulncheck ./...  # Go vulnerability database
 gitleaks git --redact --log-opts=--all .        # secret scan of all commits
 ```
 
-`govulncheck` reports vulnerabilities for the Go toolchain it runs with, including the standard library, so select the toolchain explicitly. A later scan found reachable standard-library vulnerabilities in Go 1.26.11. Go 1.26.12 includes security fixes and is the default for `scripts/build.sh` and the GitLab Go jobs; verify it against the current vulnerability database and the full test suite before releasing. `.gitleaks.toml` allowlists only specific synthetic test values; never add a real credential to it.
+`govulncheck` reports vulnerabilities for the Go toolchain it runs with, including the standard library, so select the toolchain explicitly. A later scan found reachable standard-library vulnerabilities in Go 1.26.11. The version in `.go-version` is the default for `scripts/build.sh` and the GitLab Go jobs, and Renovate updates them together; verify a new version against the current vulnerability database and the full test suite before releasing. `.gitleaks.toml` allowlists only specific synthetic test values; never add a real credential to it.
 
 `.go-version` pins the exact Go patch used for releases. GitLab checks that its
 Go test, vulnerability scan and release-build images match that version, and
