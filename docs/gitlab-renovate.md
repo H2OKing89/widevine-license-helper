@@ -1,8 +1,10 @@
 # Self-hosted Renovate
 
 The Renovate configuration opens dependency-update merge requests; it does not
-merge them. A scoped token and daily schedule have been prepared, but the
-schedule is paused. The job runs only on a scheduled pipeline for the
+merge them. The schedule has been active since December 20, 2026 and runs
+daily at 03:17 America/Chicago; open updates are listed on the
+[Dependency Dashboard](https://gitlab.qking.dev/H2OKing/widevine-license-helper/-/issues/1).
+To pause it, deactivate the schedule. The job runs only on a scheduled pipeline for the
 protected default branch when `RENOVATE_SCHEDULE=true`. It fails if its protected
 `RENOVATE_TOKEN` is missing, and processes this project only.
 
@@ -25,11 +27,12 @@ protected default branch when `RENOVATE_SCHEDULE=true`. It fails if its protecte
    it opens a merge request in this project and that the standard checks and
    review protections apply. A dry run can be selected for initial evaluation
    with schedule variable `RENOVATE_DRY_RUN=full`; remove it when ready for
-   merge requests. The prepared schedule remains inactive until enabled.
+   merge requests. The first runs used a dry run, then opened merge requests.
 
 The job uses the versioned Renovate container and dynamic tool installation;
 it requires network access to the GitLab API and dependency registries. It
 does not require privileged containers or a Docker socket. It may need an
-optional, separately scoped GitHub token for higher public API rate limits;
+optional, separately scoped GitHub token for higher public API rate limits
+(here `RENOVATE_GITHUB_COM_TOKEN`, protected, masked and scoped to `renovate`);
 do not reuse the GitLab project token for that purpose. Renew the Renovate
 image and token as part of normal maintenance.
