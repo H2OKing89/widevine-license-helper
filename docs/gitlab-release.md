@@ -23,8 +23,30 @@ openssl dgst -sha256 -verify release-signing-public.pub -signature SHA256SUMS.si
 sha256sum -c SHA256SUMS
 ```
 
-Run these commands with all release files in the current directory. Confirm the
-tag, commit, pipeline and Go version in `BUILDINFO.txt` match expectations. The
+For `v0.1.0-alpha.1`, the SHA-256 fingerprint of the DER-encoded public key is
+`29b53b9b33c1e07c84c5e960eea7aa126c2a5ee5c957a6cdace620d687b1bc57`.
+Confirm it independently; this document and the key are in the same repository.
+
+Run these commands with all release files in the current directory. If you
+downloaded only one binary, use `sha256sum -c --ignore-missing SHA256SUMS` and
+confirm that both your binary and `BUILDINFO.txt` show `OK`; `--ignore-missing`
+alone also passes when your binary is missing. The
+[beginner's guide](getting-started.md#3-verify-the-download) has a
+single-binary check that prints a clear pass or fail.
+
+Confirm the tag, commit, pipeline and Go version in `BUILDINFO.txt` match
+expectations. For `v0.1.0-alpha.1` it contains:
+
+```text
+tag=v0.1.0-alpha.1
+commit=5124bad29a791f7308bfd09f3e4d3c43a2efcfa8
+pipeline=https://gitlab.qking.dev/quentin/widevine-license-helper/-/pipelines/193
+go=1.26.12
+```
+
+The pipeline URL uses the project's earlier namespace, which now redirects to
+`H2OKing/widevine-license-helper`; it is part of the signed file, so it is
+not changed. The
 signature authenticates the checksum list and the included build metadata as
 statements made with this key. It is not independent SLSA provenance or proof
 that a trusted runner built the binaries. A public key downloaded from the same

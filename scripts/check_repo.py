@@ -6,7 +6,11 @@ from urllib.parse import unquote, urlsplit
 REQUIRED = (
     'README.md', 'LICENSE', 'CONTRIBUTING.md', 'SECURITY.md',
     'CODE_OF_CONDUCT.md', 'CHANGELOG.md', '.gitignore', '.editorconfig',
-    'docs/design.md', 'docs/diagnostics.md', 'docs/development.md', 'docs/release.md', 'docs/test-evidence.md', '.github/workflows/repository-checks.yml',
+    'docs/design.md', 'docs/diagnostics.md', 'docs/development.md',
+    'docs/getting-started.md', 'docs/troubleshooting.md', 'docs/protocol.md',
+    'docs/gitlab-release.md', 'docs/gitlab-renovate.md', 'docs/release.md',
+    'docs/test-evidence.md', 'internal/decryptlabs/README.md',
+    '.github/workflows/repository-checks.yml', '.gitlab-ci.yml',
     'scripts/check_repo.py', 'tests/test_check_repo.py',
 )
 MARKDOWN = tuple(path for path in REQUIRED if path.endswith('.md'))

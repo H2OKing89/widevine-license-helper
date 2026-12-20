@@ -1,10 +1,10 @@
 # Releases
 
-There is no stable release yet. GitLab is the intended source of truth, and
-GitHub is intended as a mirror. The first stable `v0.1.0` waits for the gates
-below. The GitLab release pipeline has been prepared but has not yet been
-validated on a runner; see [GitLab release setup](gitlab-release.md). Check
-the relevant release page for actual availability.
+The first alpha, [v0.1.0-alpha.1](https://gitlab.qking.dev/H2OKing/widevine-license-helper/-/releases/v0.1.0-alpha.1),
+was built and published by the [GitLab tag pipeline](https://gitlab.qking.dev/H2OKing/widevine-license-helper/-/pipelines/193).
+Its signed checksum list and four binaries were downloaded and verified after
+publication. There is no stable release yet; the first stable `v0.1.0` waits
+for the gates below. GitLab is the source of truth and GitHub is a mirror.
 
 ## Versioning
 
@@ -17,7 +17,8 @@ the relevant release page for actual availability.
 Built for `linux` and `darwin` on `amd64` and `arm64` by `scripts/build.sh` (the same flags as a local build: `-trimpath`, `CGO_ENABLED=0`):
 
 - `widevine-license-helper-<os>-<arch>` for each target;
-- `SHA256SUMS` covering all four.
+- `SHA256SUMS` covering all four and the GitLab build metadata, plus
+  `SHA256SUMS.sig` and `BUILDINFO.txt` for GitLab releases.
 
 The configurations run tests before building. The GitLab pipeline signs the
 checksum list and build metadata; see [GitLab release setup](gitlab-release.md)

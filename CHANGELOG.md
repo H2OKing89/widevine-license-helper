@@ -2,8 +2,12 @@
 
 ## Unreleased
 
+- Add a beginner Linux setup guide and troubleshooting page, simplify the README,
+  and update the release and testing references for the published alpha.
+
 ## 0.1.0-alpha.1
 
+- Published the first alpha with signed GitLab checksums and build metadata. The signature is not independent build provenance; macOS runtime and a live fresh-license exchange remain unverified.
 - Sign GitLab release checksums and build metadata with a protected project key; verify the signature before publication.
 - Update the default and GitLab CI Go toolchain to 1.26.12 after a scan found reachable vulnerabilities in 1.26.11.
 - Document that audible-rs v0.1.0-alpha.13 includes the Widevine helper bridge, add setup guidance, and distinguish the later live cached-key branch test from the offline Alpha 13 setup check.
@@ -15,7 +19,7 @@
 - Map provider HTTP 401 to `helper_configuration_error`, 403 to `provider_rejected`, and 408/429 to `provider_unavailable`; reject API keys containing control or non-ASCII characters as a configuration error.
 - Treat EOF while a license response is pending as a clean bridge cancellation (exit 0, no output), matching the shared contract.
 - Run Go formatting, race-enabled tests and vet in CI.
-- At this point the helper had been tested only with synthetic fixtures and an in-memory provider transport (historical; see the live-test entry below). No release has been made.
+- At that point the helper had been tested only with synthetic fixtures and an in-memory provider transport and no release had been made (historical; see the live-test and alpha entries).
 - Document a synthetic cross-process test run against the audible-rs `feat/widevine-helper` branch (19 tests passed in a private harness that is not part of either repository) and remove the stale note that the audible-rs parser keeps only inner PSSH data. Live interoperability was unverified at that point (historical; see the live-test entry below).
 - Add optional, off-by-default diagnostics. When `WIDEVINE_HELPER_DIAGNOSTICS_DIR` names an existing private directory, each helper process writes one new `0600` JSON Lines file. Records are versioned, use only allowlisted fields and categories, and record which provider branch was observed. If enabled but unusable, the helper answers `check` with `helper_configuration_error`. Protocol output is unchanged.
 - Add a separate security workflow: a gitleaks scan of the full history and a govulncheck scan, run on pushes, pull requests and weekly. A narrow `.gitleaks.toml` allowlists one synthetic test key in one file.
