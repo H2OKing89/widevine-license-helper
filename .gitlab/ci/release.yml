@@ -12,10 +12,20 @@ release_build:
     - bash scripts/check_go_toolchain.sh
     - git fetch origin "+refs/heads/${CI_DEFAULT_BRANCH}:refs/remotes/origin/${CI_DEFAULT_BRANCH}"
     - git merge-base --is-ancestor "$CI_COMMIT_SHA" "refs/remotes/origin/${CI_DEFAULT_BRANCH}"
+    # The Docker executor checks out with umask 0000, so every file looks
+    # executable and Go stamps the binaries "+dirty" (v0.1.0-alpha.1 was).
+    # Ignore mode-only differences, then require a clean tree so real
+    # changes still fail the build.
+    - git config core.fileMode false
+    - test -z "$(git status --porcelain)" || { git status --porcelain; echo "Release checkout is not clean" >&2; exit 1; }
     - |
       set -eu
       for target in linux/amd64 linux/arm64 darwin/amd64 darwin/arm64; do
         GOOS="${target%/*}" GOARCH="${target#*/}" scripts/build.sh dist
+      done
+      for bin in dist/widevine-license-helper-*-*; do
+        case "$bin" in *.sha256) continue ;; esac
+        go version -m "$bin" | grep -Eq '^[[:space:]]+build[[:space:]]+vcs\.modified=false$' || { go version -m "$bin"; echo "$bin is not a clean VCS build" >&2; exit 1; }
       done
       (cd dist && cat ./*.sha256 > SHA256SUMS && sha256sum -c SHA256SUMS)
   artifacts:
