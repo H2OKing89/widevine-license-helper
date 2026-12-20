@@ -6,6 +6,7 @@
   and update the release and testing references for the published alpha.
 - Record a live fresh license exchange and audible-rs decryption with the published alpha, and update the guide's test caveats.
 - Release builds now ignore file-mode-only differences from the Docker executor's checkout and fail unless the tree and every binary are clean; `v0.1.0-alpha.1` binaries report `+dirty` (`vcs.modified=true`) because of those mode-only differences.
+- Publish releases on GitLab only: GitHub Actions is off for the mirror, so its release workflow is dormant. Remove Dependabot, which Renovate on GitLab replaces.
 
 ## 0.1.0-alpha.1
 

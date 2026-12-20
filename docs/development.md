@@ -47,9 +47,9 @@ gitleaks git --redact --log-opts=--all .        # secret scan of all commits
 
 `.go-version` pins the exact Go patch used for releases. GitLab checks that its
 Go test, vulnerability scan and release-build images match that version, and
-the GitHub release workflow uses and verifies the same pin. Update `.go-version`,
-the GitLab Go images and the default in `scripts/build.sh` together; an isolated
-Renovate update can leave these checks failing until the versions are aligned.
+the dormant GitHub release workflow uses and verifies the same pin. Update `.go-version`,
+the GitLab Go images and the default in `scripts/build.sh` together. Renovate's
+`golang` updates change all three in one merge request (see `renovate.json`).
 
 The tests use subprocesses with fake providers that exist only in `_test.go`
 files, and separately build and exercise the real entry point without a live

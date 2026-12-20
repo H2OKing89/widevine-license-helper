@@ -6,6 +6,12 @@ Its signed checksum list and four binaries were downloaded and verified after
 publication. There is no stable release yet; the first stable `v0.1.0` waits
 for the gates below. GitLab is the source of truth and GitHub is a mirror.
 
+**Releases are published on GitLab only.** GitHub Actions is turned off for
+the mirror, so the GitHub release workflow described below does not run, and
+there are no GitHub release assets or build-provenance attestations. The
+workflow files are kept so the path can be restored if Actions becomes
+available again; until then, skip every GitHub step in this page.
+
 ## Versioning
 
 - Tags are `vMAJOR.MINOR.PATCH`, with a pre-release suffix (`v0.1.0-rc1`) until the gates are met.
@@ -79,8 +85,8 @@ attestation identifies where it was built. Neither says the code is correct.
    git push <gitlab-remote> v0.1.0-rc1
    ```
 
-3. Check the completed GitLab tag pipeline. Once the tag has mirrored to
-   GitHub, an authorized maintainer may manually run the GitHub `GitLab-gated release`
+3. Check the completed GitLab tag pipeline. Only while GitHub Actions is
+   available (it currently is not): once the tag has mirrored to GitHub, an authorized maintainer may manually run the GitHub `GitLab-gated release`
    workflow on the default branch and supply that exact pre-release tag.
    Check its result and verify the downloaded binary and attestation. Mirroring
    does not copy release assets or attestations.
