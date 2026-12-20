@@ -1,7 +1,37 @@
 {
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
-  "extends": ["config:recommended"],
+  "extends": [
+    "config:recommended"
+  ],
   "dependencyDashboard": true,
   "automerge": false,
-  "platformAutomerge": false
+  "platformAutomerge": false,
+  "customManagers": [
+    {
+      "customType": "regex",
+      "description": "Go version pinned in .go-version",
+      "managerFilePatterns": [
+        "/^\\.go-version$/"
+      ],
+      "matchStrings": [
+        "^(?<currentValue>\\d+\\.\\d+\\.\\d+)\\s*$"
+      ],
+      "depNameTemplate": "golang",
+      "datasourceTemplate": "docker",
+      "versioningTemplate": "docker"
+    },
+    {
+      "customType": "regex",
+      "description": "Default Go toolchain in scripts/build.sh",
+      "managerFilePatterns": [
+        "/^scripts/build\\.sh$/"
+      ],
+      "matchStrings": [
+        "GOTOOLCHAIN:-go(?<currentValue>\\d+\\.\\d+\\.\\d+)\\}"
+      ],
+      "depNameTemplate": "golang",
+      "datasourceTemplate": "docker",
+      "versioningTemplate": "docker"
+    }
+  ]
 }
