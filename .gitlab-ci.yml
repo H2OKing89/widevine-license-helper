@@ -89,7 +89,7 @@ trivy:
 # while the rules' signal and operational costs are assessed.
 semgrep-evaluation:
   stage: test
-  image: semgrep/semgrep:1.189.0
+  image: semgrep/semgrep:1.190.0
   allow_failure: true
   script:
     - semgrep scan --config p/golang --metrics=off --error --json --output semgrep.json .
