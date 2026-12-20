@@ -4,6 +4,7 @@
 
 - Add a beginner Linux setup guide and troubleshooting page, simplify the README,
   and update the release and testing references for the published alpha.
+- Record a live fresh license exchange and audible-rs decryption with the published alpha, and update the guide's test caveats.
 
 ## 0.1.0-alpha.1
 
