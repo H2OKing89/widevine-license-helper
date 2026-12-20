@@ -37,7 +37,7 @@ release_build:
 # token is used by glab CI auto-login; no long-lived API token is required.
 release_publish:
   stage: release
-  image: registry.gitlab.com/gitlab-org/cli:v1.130.0
+  image: registry.gitlab.com/gitlab-org/cli:v1.140.0
   environment:
     name: release-signing
     action: access
