@@ -33,7 +33,16 @@ Limits of this evidence:
 
 On December 8, 2026, audible-rs branch commit `9386a1e9e48931410365c742d366fec603fb5ee1` and helper commit `925a448c121612349ee2f0f331553b1d86c08da6` completed a live Widevine AAC encrypted download. Helper diagnostics recorded the provider's `cached_keys` branch and successful delivery to the caller. The request did not ask for cached keys, but the provider returned them anyway.
 
-This was a branch build, **not** the Alpha 13 release. It did not exercise a fresh challenge/license exchange, audible-rs's built-in decryption, playback, or Atmos rendering. The remote media source identity was not independently established. These results do not establish general provider compatibility or entitlement.
+This was a branch build, **not** the Alpha 13 release. It did not exercise a fresh challenge/license exchange (see the [December 19 test](#live-fresh-license-exchange-and-decryption)), audible-rs's built-in decryption, playback, or Atmos rendering. The remote media source identity was not independently established. These results do not establish general provider compatibility or entitlement.
+
+## Live fresh license exchange and decryption
+
+On December 19, 2026, the published `v0.1.0-alpha.1` Linux amd64 binary (verified against the signed checksum list; built from commit `5124bad29a791f7308bfd09f3e4d3c43a2efcfa8`) and audible-rs `0.1.0-alpha.13+gb41076e`, a development build five commits after the `v0.1.0-alpha.13` tag, downloaded and decrypted a US title with `--widevine --decrypt`. The configuration used scheme `L1` with `get_cached_keys` set to `false`.
+
+- Helper diagnostics recorded a complete session (sequence 1 to 10, ending in `session_end` with outcome `ok`): the provider's `challenge` branch, `license_request_sent`, `license_response_received`, a successful `decrypt_response` provider call, then `result_ready` and `result_sent`. The two provider calls took 289 ms and 175 ms; the session took 604 ms.
+- audible-rs decrypted the 880 MB `.cenc` file with aaxclean-cli into an 827 MB `.m4b`. ffprobe reported one AAC stream with a duration of 104,195 seconds, matching the library's runtime, and a 60-second decode from one hour in completed without errors. The `.wvkey` sidecar was created with mode 600.
+
+Limits: one title, one provider setup and one scheme. The audible-rs build was not the `v0.1.0-alpha.13` tag itself. The ffmpeg decrypt backend, a full decode, playback on other devices, chapters and cover art were not checked.
 
 ## Alpha 13 setup check
 

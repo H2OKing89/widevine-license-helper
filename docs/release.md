@@ -93,7 +93,7 @@ the check and the release operation.
 
 ## Gates for the first stable release
 
-- Both provider paths (cached keys and a fresh license exchange) have been verified live with diagnostics on.
+- Both provider paths (cached keys and a fresh license exchange) have been verified live with diagnostics on. Met: see the December 8 and December 19 entries in [test-evidence.md](test-evidence.md).
 - The cross-process tests have been rerun against audible-rs `main`, with the commit recorded in [test-evidence.md](test-evidence.md).
 
 Settled: the protocol is audible-rs's Widevine helper contract v1, merged in audible-rs PR #173, so the helper no longer tracks a draft.

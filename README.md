@@ -2,7 +2,7 @@
 
 Widevine License Helper is a small program that works with [audible-rs](https://github.com/mkb79/audible-rs) to obtain Widevine license keys through a Decrypt Labs account. audible-rs runs the helper when it needs it; this is not a standalone app or a replacement for Audible.
 
-**Current release: [v0.1.0-alpha.1](https://gitlab.qking.dev/H2OKing/widevine-license-helper/-/releases/v0.1.0-alpha.1).** This is an early test release. A provider cached-key response has worked in a live test with an audible-rs branch build. A fresh license exchange and a live session using audible-rs v0.1.0-alpha.13 have not been verified. See [test evidence](docs/test-evidence.md) for details.
+**Current release: [v0.1.0-alpha.1](https://gitlab.qking.dev/H2OKing/widevine-license-helper/-/releases/v0.1.0-alpha.1).** This is an early test release. Both provider paths have worked in live tests: a cached-key response with an audible-rs branch build, and a fresh license exchange, including audible-rs's built-in decryption, with a development build just after audible-rs v0.1.0-alpha.13. The released alpha.13 tag itself has only been checked offline. See [test evidence](docs/test-evidence.md) for details.
 
 ## Start here
 
