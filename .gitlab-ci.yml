@@ -50,7 +50,7 @@ repository-tests:
 
 golangci-lint:
   stage: test
-  image: golangci/golangci-lint:v2.15.0
+  image: golangci/golangci-lint:v2.16.0
   variables:
     GOPROXY: "off"
     GOSUMDB: "off"
