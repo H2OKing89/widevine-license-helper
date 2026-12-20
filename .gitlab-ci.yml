@@ -78,7 +78,7 @@ govulncheck:
 trivy:
   stage: test
   image:
-    name: aquasec/trivy:0.76.2
+    name: aquasec/trivy:0.77.0
     entrypoint: [""]
   script:
     # A filesystem scan covers dependency manifests and misconfiguration;
