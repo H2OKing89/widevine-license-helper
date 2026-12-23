@@ -3,7 +3,7 @@
 renovate:
   stage: test
   image:
-    name: renovate/renovate:45.45.2
+    name: renovate/renovate:45.49.6
     entrypoint: [""]
   rules:
     - if: '$CI_PIPELINE_SOURCE == "schedule" && $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH && $CI_COMMIT_REF_PROTECTED == "true" && $RENOVATE_SCHEDULE == "true"'
